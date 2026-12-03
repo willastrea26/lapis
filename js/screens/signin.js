@@ -10,9 +10,11 @@
     L.view.innerHTML =
       '<div class="signin">' +
         '<div class="signin-hero">' +
-          // the big Λ with "lapis" under it (and "by Astrea"), then the line; on desktop it's set large in the middle of the blue panel
-          UI.brand({ stack: true, cls: 'signin-logo' }) +
+          // the big Λ with "lapis" under it (and "by Astrea"), then the line. Desktop: the logo very large on the left,
+          // a mint rule, the line, and the camera scene big on the right standing on the bottom edge, over faint survey contours
+          '<div class="signin-lockup">' + UI.brand({ stack: true, cls: 'signin-logo' }) + '<span class="signin-rule" aria-hidden="true"></span>' +
           '<p class="signin-tag">Dilapidation with a new intelligence.</p></div>' +
+          UI.scene('rail', 'signin-scene') + '</div>' +
         '<div class="signin-card"><div class="signin-inner">' +
           '<h1 class="h-medium" style="margin-bottom:16px">Sign in</h1>' +
           '<form id="emailForm"><label class="field"><span>Work email</span><input type="email" name="email" placeholder="name@astrea.com.au" autocomplete="email" required></label>' +

@@ -695,7 +695,7 @@ button.list-item:last-child { border-bottom: 0; }
 .signin-hero { position: relative; overflow: hidden; padding: calc(56px + var(--safe-t)) 24px 34px; color: #fff; text-align: center; }
 .signin-logo { --h: 112px; margin-bottom: 22px; }
 .signin-hero p { margin: 0; font-size: 18px; opacity: .92; }
-.signin-logo-h, .signin-scene { display: none; }
+.signin-logo-h, .signin-scene, .signin-rule { display: none; }
 .signin-card { flex: 1; background: #fff; border-radius: 26px 26px 0 0; padding: 26px 18px calc(30px + var(--safe-b)); }
 .code-input { letter-spacing: .4em; font-size: 24px !important; text-align: center; }
 .person { display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px 12px; border: 1.5px solid var(--line); border-radius: 14px; background: #fff; cursor: pointer; text-align: left; margin-top: 8px; }
@@ -964,14 +964,29 @@ button.list-item:last-child { border-bottom: 0; }
 /* sign in: the blue brand panel with the live scene beside the form */
 @media (min-width: 900px) {
   .signin { flex-direction: row; }
-  /* the blue panel: the stacked logo set big in the middle (it scales with the window's height), the line small beneath */
-  .signin-hero { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 56px; text-align: center; }
-  .signin-logo { --h: clamp(220px, 46vh, 460px); margin-bottom: calc(var(--h) * .12); animation: signin-rise .9s cubic-bezier(.2,.7,.2,1) both; }
-  .brand.stack.signin-logo .brand-by { margin-top: calc(var(--h) * .07); gap: calc(var(--h) * .018); opacity: .8; } .brand.stack.signin-logo .brand-by small { font-size: calc(var(--h) * .042); } .brand.stack.signin-logo .brand-by img { height: calc(var(--h) * .05); }
-  .signin-hero .signin-tag { font-size: clamp(17px, 1.35vw, 22px); font-weight: 500; letter-spacing: -0.01em; opacity: .85; animation: signin-rise .9s .15s cubic-bezier(.2,.7,.2,1) both; }
+  /* the blue panel: the stacked logo very large on the left with a mint rule and the line under it; the camera scene big on the
+     right, standing on the bottom edge; faint white survey contours across it all. Sizes follow the window so they never collide */
+  .signin-hero { position: relative; isolation: isolate; flex: 1; display: flex; align-items: center; padding: 56px clamp(40px, 4.6vw, 84px); text-align: left; }
+  .signin-hero::before { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; opacity: .14;
+    background: url(../assets/art/contours-page-1.svg) 78% 22% / max(1400px, 110%) auto no-repeat; filter: brightness(0) invert(1); }
+  .signin-lockup { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: flex-start; margin-top: -4vh; }
+  .brand.stack.signin-logo { --h: clamp(190px, min(50vh, 25vw), 520px); align-items: flex-start; animation: signin-rise .9s cubic-bezier(.2,.7,.2,1) both; }
+  .brand.stack.signin-logo .brand-by { margin-top: calc(var(--h) * .06); gap: calc(var(--h) * .02); opacity: .8; } .brand.stack.signin-logo .brand-by small { font-size: calc(var(--h) * .045); } .brand.stack.signin-logo .brand-by img { height: calc(var(--h) * .052); }
+  .signin-rule { display: block; width: 64px; height: 4px; border-radius: 2px; background: var(--green); margin: clamp(26px, 4.5vh, 48px) 0 clamp(16px, 2.4vh, 24px); animation: signin-rule .7s .35s cubic-bezier(.2,.7,.2,1) both; transform-origin: left; }
+  .signin-hero .signin-tag { max-width: 11em; font-size: clamp(22px, min(3.4vh, 2.1vw), 36px); line-height: 1.12; font-weight: 500; letter-spacing: -0.025em; opacity: 1; animation: signin-rise .9s .2s cubic-bezier(.2,.7,.2,1) both; }
+  /* the scene takes the room the logo leaves: the panel is 100vw - min(560px, 46vw) wide, and about 400px of it is the logo and line */
+  .signin-scene { display: block; position: absolute; z-index: 0; right: -2%; bottom: 0; width: auto; height: min(80vh, calc((100vw - min(560px, 46vw) - 400px) * 1.04)); }
+  @keyframes signin-rule { from { transform: scaleX(0); } }
   @keyframes signin-rise { from { opacity: 0; transform: translateY(18px); } }
   .signin-card { flex: 0 0 min(560px, 46%); display: flex; border-radius: 0; padding: 40px 48px; max-height: 100vh; overflow-y: auto; }
   .signin-inner { margin: auto; width: 100%; max-width: 400px; }
+}
+/* a narrow blue panel (small laptops, iPad on its side): the logo and line sit at the top and the scene stands below them */
+@media (min-width: 900px) and (max-width: 1199px) {
+  .signin-hero { align-items: flex-start; }
+  .signin-lockup { margin-top: 0; }
+  .brand.stack.signin-logo { --h: clamp(150px, 26vh, 240px); }
+  .signin-scene { height: clamp(160px, calc(100vh - 480px), 52vw); }
 }
 
 /* ---------- iPad (landscape) and desktop: blue side bar, white workspace ---------- */
