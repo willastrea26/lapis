@@ -10,9 +10,9 @@
     L.view.innerHTML =
       '<div class="signin">' +
         '<div class="signin-hero">' +
-          UI.brand({ stack: true, cls: 'signin-logo' }) + UI.brand({ cls: 'signin-logo-h' }) +
-          '<p class="signin-tag">Dilapidation surveys, without the typing.</p>' +
-          UI.scene('signin', 'signin-scene') + '</div>' +
+          // the big Λ with "lapis" under it (and "by Astrea"), then the line; on desktop it's set large in the middle of the blue panel
+          UI.brand({ stack: true, cls: 'signin-logo' }) +
+          '<p class="signin-tag">Dilapidation with a new intelligence.</p></div>' +
         '<div class="signin-card"><div class="signin-inner">' +
           '<h1 class="h-medium" style="margin-bottom:16px">Sign in</h1>' +
           '<form id="emailForm"><label class="field"><span>Work email</span><input type="email" name="email" placeholder="name@astrea.com.au" autocomplete="email" required></label>' +

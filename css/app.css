@@ -964,11 +964,12 @@ button.list-item:last-child { border-bottom: 0; }
 /* sign in: the blue brand panel with the live scene beside the form */
 @media (min-width: 900px) {
   .signin { flex-direction: row; }
-  .signin-hero { flex: 1; display: flex; flex-direction: column; align-items: flex-start; padding: 48px 0 0 56px; text-align: left; }
-  .signin-logo { display: none; }
-  .signin-logo-h { display: inline-flex; --h: clamp(72px, 6.5vw, 120px); }
-  .signin-hero .signin-tag { margin: 44px 56px 0 0; max-width: 470px; font-size: 46px; line-height: 1.05; font-weight: 500; letter-spacing: -0.04em; opacity: 1; }
-  .signin-scene { display: block; margin-top: auto; width: 100%; flex: none; }
+  /* the blue panel: the stacked logo set big in the middle (it scales with the window's height), the line small beneath */
+  .signin-hero { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 56px; text-align: center; }
+  .signin-logo { --h: clamp(220px, 46vh, 460px); margin-bottom: calc(var(--h) * .12); animation: signin-rise .9s cubic-bezier(.2,.7,.2,1) both; }
+  .brand.stack.signin-logo .brand-by { margin-top: calc(var(--h) * .07); gap: calc(var(--h) * .018); opacity: .8; } .brand.stack.signin-logo .brand-by small { font-size: calc(var(--h) * .042); } .brand.stack.signin-logo .brand-by img { height: calc(var(--h) * .05); }
+  .signin-hero .signin-tag { font-size: clamp(17px, 1.35vw, 22px); font-weight: 500; letter-spacing: -0.01em; opacity: .85; animation: signin-rise .9s .15s cubic-bezier(.2,.7,.2,1) both; }
+  @keyframes signin-rise { from { opacity: 0; transform: translateY(18px); } }
   .signin-card { flex: 0 0 min(560px, 46%); display: flex; border-radius: 0; padding: 40px 48px; max-height: 100vh; overflow-y: auto; }
   .signin-inner { margin: auto; width: 100%; max-width: 400px; }
 }
