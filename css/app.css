@@ -966,7 +966,7 @@ button.list-item:last-child { border-bottom: 0; }
   .signin { flex-direction: row; }
   .signin-hero { flex: 1; display: flex; flex-direction: column; align-items: flex-start; padding: 48px 0 0 56px; text-align: left; }
   .signin-logo { display: none; }
-  .signin-logo-h { display: inline-flex; --h: 46px; }
+  .signin-logo-h { display: inline-flex; --h: clamp(72px, 6.5vw, 120px); }
   .signin-hero .signin-tag { margin: 44px 56px 0 0; max-width: 470px; font-size: 46px; line-height: 1.05; font-weight: 500; letter-spacing: -0.04em; opacity: 1; }
   .signin-scene { display: block; margin-top: auto; width: 100%; flex: none; }
   .signin-card { flex: 0 0 min(560px, 46%); display: flex; border-radius: 0; padding: 40px 48px; max-height: 100vh; overflow-y: auto; }

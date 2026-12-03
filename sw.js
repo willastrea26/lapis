@@ -2,7 +2,7 @@
    App files come from the network whenever it's there (so updates show straight away)
    and from this copy when it isn't (a basement or a rural site with no reception).
    Only Lapis's own files are touched; anything from another site goes straight through. */
-const CACHE = 'lapis-app-v96';
+const CACHE = 'lapis-app-v97';
 const FILES = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
   'js/util.js', 'js/db.js', 'js/images.js', 'js/demo-data.js', 'js/store.js', 'js/ui.js', 'js/plans.js', 'js/map.js', 'js/weather.js', 'js/side.js',
