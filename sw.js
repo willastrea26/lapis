@@ -2,7 +2,7 @@
    App files come from the network whenever it's there (so updates show straight away)
    and from this copy when it isn't (a basement or a rural site with no reception).
    Only Lapis's own files are touched; anything from another site goes straight through. */
-const CACHE = 'lapis-app-v97';
+const CACHE = 'lapis-app-v98';
 const FILES = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
   'js/util.js', 'js/db.js', 'js/images.js', 'js/demo-data.js', 'js/store.js', 'js/ui.js', 'js/plans.js', 'js/map.js', 'js/weather.js', 'js/side.js',
@@ -43,7 +43,7 @@ self.addEventListener('fetch', (e) => {
   if (req.method !== 'GET') return;
   if (new URL(req.url).origin !== self.location.origin) return;
   e.respondWith(
-    fetch(req)
+    fetch(req, { cache: 'no-cache' }) // always ask the server if there's a newer file (GitHub lets browsers keep files 10 minutes)
       .then((res) => {
         if (res && res.ok && res.type === 'basic' && !new URL(req.url).search) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(req, copy)); }
         return res;
