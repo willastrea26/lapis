@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" fill="#1F68DB" stroke="#fff" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">
+  <!-- On site: a hi-vis traffic cone on its square base, in the Astrea line-art style (Lapis blue, white detail lines) -->
+  <path d="M30 158 L100 132 L170 158 V170 L100 196 L30 170 Z"/>
+  <path d="M30 158 L100 184 L170 158 M100 184 V196" fill="none"/>
+  <path d="M58 158 L90 30 A10 3.5 0 0 1 110 30 L142 158 A42 14 0 0 1 58 158 Z"/>
+  <ellipse cx="100" cy="30" rx="10" ry="3.5" fill="none"/>
+  <path d="M82 62 A18 6.1 0 0 0 118 62 L122.5 80 A22.5 7.6 0 0 1 77.5 80 Z" fill="#fff" stroke="none"/>
+  <path d="M71.5 104 A28.5 9.7 0 0 0 128.5 104 L133.5 124 A33.5 11.4 0 0 1 66.5 124 Z" fill="#fff" stroke="none"/>
+  <path d="M95 40 L84 84 M79 104 L74 124" fill="none" stroke-width="1.6" stroke-opacity=".7"/>
+</svg>

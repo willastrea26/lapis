@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" fill="#1F68DB" stroke="#fff" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">
+  <!-- Awaiting sign-off: a clipboard with the report, a signature on the line and the pen that signed it -->
+  <g transform="rotate(-8 100 100)">
+    <rect x="47" y="35" width="116" height="150" rx="10"/>
+    <rect x="40" y="28" width="116" height="150" rx="10"/>
+    <rect x="52" y="44" width="92" height="122" rx="3" fill="none"/>
+    <path d="M76 36 V22 a6 6 0 0 1 6 -6 h32 a6 6 0 0 1 6 6 V36 a4 4 0 0 1 -4 4 H80 a4 4 0 0 1 -4 -4 Z"/>
+    <rect x="90" y="21" width="16" height="6" rx="3" fill="none"/>
+    <path d="M64 60 H132 M64 72 H124 M64 84 H130 M64 96 H108" fill="none"/>
+    <path d="M64 146 H134" fill="none"/>
+    <path d="M68 139 c4 -12 9 -14 10 -5 c1 7 -4 10 -2 3 c2 -6 8 -10 11 -3 c2 5 4 4 7 -1 c3 -4 6 -3 8 1 c2 3 5 2 8 -2" fill="none" stroke-width="2.4"/>
+    <g transform="translate(118 134) rotate(-42)">
+      <path d="M0 0 L16 -7 H80 a7 7 0 0 1 0 14 H16 Z"/>
+      <path d="M16 -7 V7 M28 -7 V7 M58 -7 V7 M62 -3 H78 M0 0 H8" fill="none"/>
+    </g>
+  </g>
+</svg>

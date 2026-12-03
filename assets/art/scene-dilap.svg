@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 250" width="240" height="250" fill="#1F68DB" stroke="#fff" stroke-width="1" stroke-linejoin="round" stroke-linecap="round">
+  <!-- The dilapidation scene for the side panel and the phone header, in the Astrea line-art style (Lapis blue shapes, white line work):
+       the corner of a brick house in isometric view (bed joints every 7 units, head joints every 16, staggered) with a stepped crack running down from under the window, and a camera on a tripod
+       aimed at it. The house fades out to the left like the bridge did. The moving parts (lens light, pulse, crack trace, photo frame)
+       are drawn over this in ui.js (UI.scene), in the same 240 x 250 units. Wall maths: left wall point (u along, h up) = (170 - 0.866u, 215 - 0.5u - h);
+       right wall point (v, h) = (170 + 0.866v, 215 - 0.5v - h). Courses every 7 units. -->
+  <defs>
+    <linearGradient id="dl-fade" x1="34" y1="0" x2="118" y2="0" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#000"/><stop offset="1" stop-color="#fff"/></linearGradient>
+    <mask id="dl-mask" maskUnits="userSpaceOnUse" x="0" y="0" width="240" height="250"><rect width="240" height="250" fill="url(#dl-fade)" stroke="none"/></mask>
+  </defs>
+  <g mask="url(#dl-mask)">
+    <!-- footpath along the front wall, and the garden edge along the side -->
+    <path d="M170 215 L22.8 130 L2 142 L149.2 227 Z"/>
+    <path d="M144 200 L123.2 212 M118 185 L97.2 197 M92.1 170 L71.3 182 M66.1 155 L45.3 167 M40.1 140 L19.3 152" fill="none" stroke-opacity=".6"/>
+    <path d="M170 215 L247.9 170 L260 177 L182.1 222 Z"/>
+
+    <!-- side wall with its window and downpipe -->
+    <path d="M170 215 L247.9 170 V75 L170 120 Z"/>
+    <path d="M170 208 L247.9 163 M170 201 L247.9 156 M170 194 L247.9 149 M170 187 L247.9 142 M170 180 L247.9 135 M170 173 L247.9 128 M170 166 L247.9 121 M170 159 L247.9 114 M170 152 L247.9 107 M170 145 L247.9 100 M170 138 L247.9 93 M170 131 L247.9 86 M170 124 L247.9 79" fill="none" stroke-width=".6" stroke-opacity=".22"/>
+    <path d="M183.86 207v-7M197.71 199v-7M211.57 191v-7M225.42 183v-7M239.28 175v-7M190.78 196v-7M204.64 188v-7M218.5 180v-7M232.35 172v-7M246.21 164v-7M183.86 193v-7M197.71 185v-7M211.57 177v-7M225.42 169v-7M239.28 161v-7M190.78 182v-7M204.64 174v-7M218.5 166v-7M232.35 158v-7M246.21 150v-7M183.86 179v-7M197.71 171v-7M211.57 163v-7M225.42 155v-7M239.28 147v-7M190.78 168v-7M204.64 160v-7M218.5 152v-7M232.35 144v-7M246.21 136v-7M183.86 165v-7M197.71 157v-7M211.57 149v-7M225.42 141v-7M239.28 133v-7M190.78 154v-7M204.64 146v-7M218.5 138v-7M232.35 130v-7M246.21 122v-7M183.86 151v-7M197.71 143v-7M211.57 135v-7M225.42 127v-7M239.28 119v-7M190.78 140v-7M204.64 132v-7M218.5 124v-7M232.35 116v-7M246.21 108v-7M183.86 137v-7M197.71 129v-7M211.57 121v-7M225.42 113v-7M239.28 105v-7M190.78 126v-7M204.64 118v-7M218.5 110v-7M232.35 102v-7M246.21 94v-7M183.86 123v-7M197.71 115v-7M211.57 107v-7M225.42 99v-7M239.28 91v-7" fill="none" stroke-width=".6" stroke-opacity=".22"/>
+    <path d="M170 120 L209 72.5 L247.9 75 Z"/>
+    <path d="M196 155 L222 140 V110 L196 125 Z"/>
+    <path d="M198.6 150.5 L219.4 138.5 V114.5 L198.6 126.5 Z M209 144.5 V120.5" fill="none"/>
+    <path d="M194.2 157 L223.7 140 L227.2 142 V145 L197.7 162 V159 Z M197.7 159 L227.2 142" />
+    <path d="M174.3 120.5 L177.8 118.5 V208.5 L174.3 210.5 Z"/>
+    <path d="M174.3 182.5 L177.8 180.5 M174.3 152.5 L177.8 150.5" fill="none"/>
+
+    <!-- front wall: brick courses, door, window and sill -->
+    <path d="M170 215 V120 L66.1 60 V155 Z"/>
+    <path d="M170 208 L66.1 148 M170 201 L66.1 141 M170 194 L66.1 134 M170 187 L66.1 127 M170 180 L66.1 120 M170 173 L66.1 113 M170 166 L66.1 106 M170 159 L66.1 99 M170 152 L66.1 92 M170 145 L66.1 85 M170 138 L66.1 78 M170 131 L66.1 71 M170 124 L66.1 64" fill="none" stroke-width=".6" stroke-opacity=".3"/>
+    <path d="M156.14 207v-7M142.29 199v-7M128.43 191v-7M114.58 183v-7M100.72 175v-7M86.86 167v-7M73.01 159v-7M149.22 196v-7M135.36 188v-7M121.5 180v-7M107.65 172v-7M93.79 164v-7M79.94 156v-7M156.14 193v-7M142.29 185v-7M128.43 177v-7M114.58 169v-7M100.72 161v-7M86.86 153v-7M73.01 145v-7M149.22 182v-7M135.36 174v-7M121.5 166v-7M107.65 158v-7M93.79 150v-7M79.94 142v-7M156.14 179v-7M142.29 171v-7M128.43 163v-7M114.58 155v-7M100.72 147v-7M86.86 139v-7M73.01 131v-7M149.22 168v-7M135.36 160v-7M121.5 152v-7M107.65 144v-7M93.79 136v-7M79.94 128v-7M156.14 165v-7M142.29 157v-7M128.43 149v-7M114.58 141v-7M100.72 133v-7M86.86 125v-7M73.01 117v-7M149.22 154v-7M135.36 146v-7M121.5 138v-7M107.65 130v-7M93.79 122v-7M79.94 114v-7M156.14 151v-7M142.29 143v-7M128.43 135v-7M114.58 127v-7M100.72 119v-7M86.86 111v-7M73.01 103v-7M149.22 140v-7M135.36 132v-7M121.5 124v-7M107.65 116v-7M93.79 108v-7M79.94 100v-7M156.14 137v-7M142.29 129v-7M128.43 121v-7M114.58 113v-7M100.72 105v-7M86.86 97v-7M73.01 89v-7M149.22 126v-7M135.36 118v-7M121.5 110v-7M107.65 102v-7M93.79 94v-7M79.94 86v-7M156.14 123v-7M142.29 115v-7M128.43 107v-7M114.58 99v-7M100.72 91v-7M86.86 83v-7M73.01 75v-7" fill="none" stroke-width=".6" stroke-opacity=".3"/>
+    <path d="M90.3 169 L73 159 V91 L90.3 101 Z"/>
+    <path d="M87.7 164 L75.6 157 V97 L87.7 104 Z" fill="none" stroke-width=".8"/>
+    <circle cx="85.5" cy="134" r="1.3" fill="#fff" stroke="none"/>
+    <path d="M144 160 L105.05 137.5 V97.5 L144 120 Z"/>
+    <path d="M141.4 155.5 L107.65 136 V102 L141.4 121.5 Z M124.5 145.75 V111.75 M141.4 133.5 L107.65 114" fill="none"/>
+    <path d="M137 128 L131 120.5 M117 116 L112 110" fill="none" stroke-width=".7" stroke-opacity=".6"/>
+    <path d="M146.6 162.5 L102.45 137 L98.15 139.5 V142.5 L142.3 168 V165 Z M98.15 139.5 L142.3 165"/>
+
+    <!-- the crack: a stepped crack along the mortar joints from under the window down to the ground -->
+    <path d="M144 160 L144.45 165.25 L148.35 167.5 L147.92 174.25 L151.81 176.5 L152.25 183.75 L155.71 185.75 L155.28 192.5 L159.17 194.75 L159.61 202 L162.21 207.5" fill="none" stroke-width="1.1" stroke-opacity=".75"/>
+
+    <!-- roof: tiled slope over the front wall, gutter, and the barge board on the gable end -->
+    <path d="M170.9 125.5 L56.6 59.5 L99.9 9.5 L214.2 75.5 Z"/>
+    <path d="M181.7 113 L67.4 47 M192.55 100.5 L78.25 34.5 M203.4 88 L89.1 22" fill="none" stroke-width=".7" stroke-opacity=".6"/>
+    <path d="M170.9 125.5 V128.5 L56.6 62.5 V59.5" fill="none"/>
+    <path d="M214.2 75.5 H257.5 V78.5 H214.2" fill="none"/>
+  </g>
+
+  <!-- camera on a tripod, aimed at the crack (lens centre 76, 187) -->
+  <path d="M35 206 L36 250 L39 250 L38 206 Z"/>
+  <path d="M32 206 L6 252 L10 252 L35 206 Z M37 206 L60 252 L64 252 L40 206 Z"/>
+  <path d="M17.5 229 L21.5 229 M50.5 229 L54.5 229" fill="none" stroke-width="1.6"/>
+  <path d="M42 202 L57 211 L55.5 213.5 L41 205 Z"/>
+  <rect x="29" y="199" width="14" height="7" rx="1.5"/>
+  <path d="M28 174 L31 166 H43 L46 174 Z"/>
+  <rect x="47" y="170.5" width="5" height="3.5" rx="1"/>
+  <rect x="18" y="170.5" width="7" height="3.5" rx="1"/>
+  <rect x="16" y="174" width="40" height="26" rx="4"/>
+  <path d="M24 177 V197 M33 169 H41" fill="none" stroke-width=".8"/>
+  <rect x="55" y="177" width="16" height="20" rx="1.5"/>
+  <path d="M60 177 V197 M64 177 V197" fill="none" stroke-width=".8"/>
+  <rect x="70" y="175" width="6" height="24" rx="1.5"/>
+  <ellipse cx="76" cy="187" rx="3" ry="10"/>
+  <ellipse cx="76" cy="187" rx="1.5" ry="5.5" fill="none" stroke-width=".8"/>
+</svg>

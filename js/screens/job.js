@@ -1,0 +1,416 @@
+/* Lapis: a job (photos, locations, site particulars, report) and its sign-off flow */
+(function (L) {
+  'use strict';
+  const U = L.U, UI = L.UI;
+  const TABS = [['photos', 'Photos'], ['plans', 'Plans'], ['map', 'Map'], ['locations', 'Locations'], ['details', 'Details'], ['report', 'Report']];
+
+  // where the job stands and the next step's button (on desktop the button sits in the header row, beside Preview report)
+  function flowParts(job) {
+    const S = L.store;
+    const st = S.stats(job.id);
+    const approver = S.profile(job.approver_id);
+    const reports = S.reports(job.id);
+    const last = reports[reports.length - 1];
+    let text = '', btn = '';
+    if (job.status === 'draft') { text = '<b>Not started.</b> Start when you arrive on site.'; if (S.can('edit')) btn = '<button class="btn btn-primary btn-sm" data-flow="on_site">Start survey</button>'; }
+    if (job.status === 'on_site') { text = '<b>On site.</b> ' + st.done + ' of ' + st.total + ' photos commented.'; if (S.can('edit')) btn = '<button class="btn btn-blue btn-sm" data-flow="in_review">' + UI.icon.send + 'Send for review</button>'; }
+    if (job.status === 'in_review') { text = '<b>In review.</b> Waiting for sign-off' + (approver ? ' by ' + U.esc(approver.full_name) : '') + '.'; if (S.can('approve')) btn = '<button class="btn btn-primary btn-sm" data-flow="approved">' + UI.icon.check + 'Approve</button>'; }
+    if (job.status === 'approved') { text = '<b>Approved.</b> Ready to issue.'; if (S.can('approve')) btn = '<button class="btn btn-primary btn-sm" data-flow="issued">' + UI.icon.send + 'Issue report</button>'; }
+    if (job.status === 'issued') { text = '<b>Issued' + (last ? ' (Rev ' + U.esc(last.revision) + ')' : '') + '</b>' + (last && last.issued_at ? ' on ' + U.fmtDate(last.issued_at) : '') + '.'; if (S.can('edit')) btn = '<button class="btn btn-ghost btn-sm" data-flow="revise">Start revision</button>'; }
+    return { text, btn };
+  }
+  function flowBar(job) {
+    const f = flowParts(job);
+    return '<div class="flow"><div class="flow-text">' + f.text + '</div>' + f.btn + '</div>';
+  }
+
+  // where the job is in its life: set up, on site, review, approval, issue
+  const STAGES = [['draft', 'Set up'], ['on_site', 'On site'], ['in_review', 'In review'], ['approved', 'Approved'], ['issued', 'Issued']];
+  function stages(job) {
+    const at = STAGES.findIndex((s) => s[0] === job.status);
+    return '<ol class="stages" aria-label="Progress">' + STAGES.map((s, i) => '<li class="' + (i < at ? 'done' : i === at ? 'now' : 'next') + '"' + (i === at ? ' aria-current="step"' : '') + '>' +
+      '<span class="st-dot">' + (i < at ? UI.icon.check : '') + '</span><span class="st-label">' + s[1] + '</span></li>').join('') + '</ol>';
+  }
+
+  async function advance(job, to) {
+    const S = L.store;
+    const st = S.stats(job.id);
+    if (to === 'in_review' && st.todo > 0) {
+      const ok = await UI.confirm('Send for review?', st.todo + ' photo' + (st.todo === 1 ? ' has' : 's have') + ' no comment yet.', 'Send anyway');
+      if (!ok) return false;
+    }
+    if (to === 'revise') {
+      job.status = 'on_site'; await S.save('jobs', job); UI.toast('Revision started. The next issue will be a new revision.'); return true;
+    }
+    if (to === 'approved') {
+      job.status = 'approved'; job.approved_at = U.nowISO(); job.approver_id = job.approver_id || S.me().id;
+      await S.save('jobs', job);
+      if (!S.me().signature_path) UI.toast('Approved. Add your signature in Settings so it prints on the report.'); else UI.toast('Approved');
+      return true;
+    }
+    if (to === 'issued') {
+      const reps = S.reports(job.id);
+      const last = reps[reps.length - 1];
+      const rev = last ? String.fromCharCode(last.revision.charCodeAt(0) + 1) : 'A';
+      if (last && last.status === 'issued') { last.status = 'superseded'; await S.save('reports', last); }
+      job.status = 'issued'; job.report_date = U.todayISO();
+      await S.save('jobs', job);
+      await S.save('reports', {
+        job_id: job.id, revision: rev, description: rev === 'A' ? 'Initial issue' : 'Revised issue', status: 'issued',
+        settings: Object.assign({}, job.report_settings), prepared_by: job.report_by_id, approved_by: job.approver_id,
+        approved_at: job.approved_at || U.nowISO(), issued_by: S.me().id, issued_at: U.nowISO(),
+      });
+      UI.toast('Rev ' + rev + ' issued');
+      return true;
+    }
+    job.status = to; await S.save('jobs', job);
+    UI.toast(UI.statusLabel(to));
+    return true;
+  }
+
+  L.screens.job = function (jobId, tab) {
+    const S = L.store;
+    const job = S.get('jobs', jobId);
+    if (!job) { location.replace('#/jobs'); return; }
+    tab = tab || 'photos';
+    const canEdit = S.canEditJob(job);
+    const cover = S.reportOrder(job.id)[0]; // the first photo in the report, usually the front of the property
+
+    const kind = job.report_kind === 'post_construction' ? 'Post-construction' : 'Pre-construction';
+    const next = flowParts(job).btn;
+    const tabLinks = (cls) => '<nav class="' + cls + '" aria-label="Project sections">' +
+      TABS.map((t) => '<a href="#/job/' + job.id + '/' + t[0] + '"' + (t[0] === tab ? ' class="on" aria-current="page"' : '') + '>' + t[1] + '</a>').join('') + '</nav>';
+    // making the report starts with choosing its photos; people who can't edit go straight to the preview
+    const makeRep = S.canEditJob(job);
+    const preview = (cls) => '<a class="' + cls + '" href="#/job/' + job.id + (makeRep ? '/report/photos' : '/report/preview') + '" aria-label="' + (makeRep ? 'Make report' : 'Preview report') + '">' + UI.icon.doc + '<span class="tb-label">' + (makeRep ? 'Make report' : 'Preview report') + '</span></a>';
+    // Desktop: one compact header. The title row has the front photo, the address, the job number and both actions;
+    // the slim strip under it (.jhead) has the client, the progress line and where things stand.
+    // Phone and iPad portrait: the back-arrow bar with the job number, then the photo and address as before.
+    // Desktop: the same light blue page and moving contours as Projects, with the strip and each tab's content on white cards.
+    document.body.dataset.screen = 'job';
+    L.view.innerHTML = '<div class="bg-contours" aria-hidden="true"><i></i><i></i><i></i></div>' + UI.topbar({
+      title: job.job_number, deskTitle: job.title || job.address || job.job_number,
+      sub: kind + ' · ' + UI.statusLabel(job.status), deskSub: job.job_number, // the survey kind leads the strip below on desktop
+      back: UI.home(job)[1], path: [UI.home(job)],
+      lead: cover ? '<img data-photo-src="' + cover.id + '" alt="">' : '',
+      // wide screens: the section tabs sit on this row, like SiteCam, and the buttons move to the strip below (.jhead-actions)
+      actions: tabLinks('tabs-bar') + '<span class="tb-acts">' + preview('icon-btn tb-btn') + (next ? '<span class="tb-flow">' + next + '</span>' : '') + '</span>',
+    }) +
+      '<section class="jhead">' +
+        '<div class="jhead-photo' + (cover ? '' : ' art') + '">' + (cover ? '<img data-photo-src="' + cover.id + '" data-variant="original" alt="">' : UI.artSheen(UI.artFor(job.id))) + '</div>' +
+        '<div class="jhead-text"><div class="eyebrow">' + U.esc(job.job_number) + ' · ' + (job.report_kind === 'post_construction' ? 'Post-construction' : 'Pre-construction') + '</div>' +
+          '<h1 class="jhead-title">' + U.esc(job.title || job.address || 'Untitled project') + '</h1>' +
+          (() => {
+            const rest = U.esc([job.client_name, job.inspection_date ? 'Inspected ' + U.fmtDate(job.inspection_date) : ''].filter(Boolean).join(' · '));
+            return '<div class="jhead-sub"><span class="jhead-kind">' + kind + (rest ? ' · ' : '') + '</span>' + rest + '</div>';
+          })() +
+          stages(job) + '<div class="flow-wrap">' + flowBar(job) + '</div>' +
+          '<div class="jhead-actions">' + preview('btn btn-ghost btn-sm') + (next || '') + '</div></div></section>' +
+      tabLinks('tabs main-tabs') +
+      // an archived project still opens as normal; this says so, with a way to bring it back to the Projects list
+      (job.archived_at ? '<div class="arch-note">' + UI.icon.archive + '<span class="grow"><b>Archived</b> ' + U.esc(U.fmtDate(job.archived_at)) +
+        '. It’s kept, but not on your Projects list.</span>' + (S.canArchive() ? '<button type="button" class="btn btn-ghost btn-sm" data-restore>Restore</button>' : '') + '</div>' : '') +
+      '<main class="page" id="tab"></main>' +
+      (canEdit && (tab === 'photos' || tab === 'locations') ? '<a class="fab" href="#/job/' + job.id + '/camera">' + UI.icon.camera + '<span>Take photos</span></a>' : '');
+
+    UI.hydrate(U.$('.jhead'));
+    UI.hydrate(U.$('.topbar'));
+    L.view.addEventListener('click', async (e) => { // the next-step button, in the strip or the header row
+      const b = e.target.closest('[data-flow]'); if (!b) return;
+      if (await advance(job, b.getAttribute('data-flow'))) L.router.refresh();
+    });
+    L.view.addEventListener('click', async (e) => { // Restore, in the note above or on the Details tab
+      if (!e.target.closest('[data-restore]')) return;
+      job.archived_at = null; job.archived_by = null;
+      await S.save('jobs', job);
+      UI.toast(job.job_number + ' is back on Projects');
+      L.router.refresh();
+    });
+
+    const el = U.$('#tab');
+    if (tab === 'photos') return renderPhotos(job, el);
+    if (tab === 'plans') return renderPlans(job, el);
+    if (tab === 'map') return L.photoMap.mount(el, job); // where each photo was taken (js/map.js)
+    if (tab === 'locations') return renderLocations(job, el);
+    if (tab === 'details') return renderDetails(job, el);
+    if (tab === 'report') return renderReport(job, el);
+  };
+
+  // ---------- photos tab ----------
+  function renderPhotos(job, el) {
+    const S = L.store;
+    const ordered = S.reportOrder(job.id);
+    const st = S.stats(job.id);
+    if (!ordered.length) {
+      el.innerHTML = UI.empty('scene:rail', 'No photos yet', 'Tap “Take photos” to start. Pick the location first, then shoot.');
+      return;
+    }
+    const num = new Map(ordered.map((p, i) => [p.id, i + 1]));
+    const locs = S.locations(job.id);
+    const groups = locs.map((l) => ({ loc: l, photos: ordered.filter((p) => p.location_id === l.id) })).filter((g) => g.photos.length);
+    const loose = ordered.filter((p) => !locs.find((l) => l.id === p.location_id));
+    if (loose.length) groups.push({ loc: { name: 'No location', area: '' }, photos: loose });
+    const cnt = (n) => '<span class="cnt" title="' + U.plural(n, 'photo') + '">' + n + '</span>';
+
+    // two ways to look: by location (report order, with comments) or a gallery (like SiteCam: every photo, by the day it was taken)
+    let view = 'locations';
+    try { view = localStorage.getItem('lapis.photoView') || view; } catch (e) { /* no storage: default */ }
+    const byLocation = () => '<div class="loc-groups">' + groups.map((g) => '<section class="loc-group"><h3>' + UI.icon.pin + U.esc(g.loc.name) +
+        (g.loc.area ? ' <span class="area">' + U.esc(g.loc.area) + '</span>' : '') + cnt(g.photos.length) + '</h3>' +
+      '<div class="thumbs">' + g.photos.map((p) => UI.thumb(p, num.get(p.id))).join('') + '</div></section>').join('') + '</div>';
+    const gallery = () => {
+      const days = [];
+      S.photos(job.id).forEach((p) => { // in the order they were taken
+        const d = U.fmtDate(p.taken_at);
+        let g = days[days.length - 1];
+        if (!g || g.d !== d) days.push(g = { d, photos: [] });
+        g.photos.push(p);
+      });
+      return '<div class="gallery">' + days.map((g) => '<section class="gal-day"><h3>' + U.esc(g.d) + cnt(g.photos.length) + '</h3><div class="gal-grid">' +
+        g.photos.map((p) => {
+          const n = num.get(p.id), loc = S.get('locations', p.location_id), c = (p.comment || '').trim();
+          return '<button class="gal-item" data-photo="' + p.id + '" title="' + U.esc('Photo ' + n + ' · ' + (loc ? loc.name : 'No location') + (c ? ' · ' + c : ' · no comment yet')) + '" aria-label="Photo ' + n + '">' +
+            '<img data-photo-src="' + p.id + '" alt="">' + (p.include_in_report === false ? '<span class="excluded"></span>' : '') +
+            '<span class="num">' + n + '</span>' + (c ? '' : '<span class="todo-dot"></span>') + '</button>';
+        }).join('') + '</div></section>').join('') + '</div>';
+    };
+    const draw = () => {
+      el.innerHTML =
+        '<div class="photos-head"><div class="seg view-seg" role="group" aria-label="Show photos">' +
+            '<button type="button" data-view="locations"' + (view === 'locations' ? ' class="on"' : '') + '>By location</button>' +
+            '<button type="button" data-view="gallery"' + (view === 'gallery' ? ' class="on"' : '') + '>Gallery</button></div>' +
+          '<div class="review-cta"><div class="progress"><span style="width:' + Math.round((st.done / st.total) * 100) + '%"></span></div>' +
+          '<span class="small muted">' + st.done + '/' + st.total + ' commented</span></div>' +
+          (st.todo && S.canEditJob(job) ? '<a class="btn btn-blue btn-block" href="#/job/' + job.id + '/review">' + UI.icon.review + 'Comment ' + U.plural(st.todo, 'photo') + '</a>' : '') + '</div>' +
+        (view === 'gallery' ? gallery() : byLocation());
+      UI.hydrate(el);
+    };
+    el.addEventListener('click', (e) => {
+      const v = e.target.closest('[data-view]');
+      if (v) {
+        view = v.getAttribute('data-view');
+        try { localStorage.setItem('lapis.photoView', view); } catch (err) { /* fine: just not remembered */ }
+        draw();
+        return;
+      }
+      const t = e.target.closest('[data-photo]');
+      if (t) location.hash = '#/photo/' + t.getAttribute('data-photo');
+    });
+    draw();
+  }
+
+  // ---------- locations tab ----------
+  function renderLocations(job, el) {
+    const S = L.store;
+    const canEdit = S.canEditJob(job);
+    const draw = () => {
+      const locs = S.locations(job.id);
+      const photos = S.photos(job.id);
+      const areas = []; locs.forEach((l) => { if (!areas.includes(l.area || 'Other')) areas.push(l.area || 'Other'); });
+      el.innerHTML = (locs.length ? '' : UI.empty('pin', 'No locations yet', 'Add rooms, elevations or street sections. Photos are filed to the one you pick.')) +
+        '<div class="area-grid">' + areas.map((a) => '<div class="area-block"><div class="label-caps area-label">' + U.esc(a) + '</div><div class="list">' +
+          locs.filter((l) => (l.area || 'Other') === a).map((l) => {
+            const n = photos.filter((p) => p.location_id === l.id).length;
+            return '<div class="list-item"><span class="grow"><span class="title">' + U.esc(l.name) + '</span><div class="meta">' + U.plural(n, 'photo') + '</div></span>' +
+              (canEdit ? '<button class="icon-btn" data-up="' + l.id + '" aria-label="Move up">' + UI.icon.up + '</button>' +
+                '<button class="icon-btn" data-ren="' + l.id + '" aria-label="Rename">' + UI.icon.edit + '</button>' +
+                '<button class="icon-btn" data-del="' + l.id + '" aria-label="Remove">' + UI.icon.trash + '</button>' : '') + '</div>';
+          }).join('') + '</div></div>').join('') + '</div>' +
+        (canEdit ? '<button class="btn btn-ghost btn-block" data-add style="margin-top:18px">' + UI.icon.plus + 'Add location</button>' +
+          '<p class="small muted" style="margin:10px 2px 0">The order here is the order photos appear in the report.</p>' : '');
+    };
+    draw();
+    el.addEventListener('click', async (e) => {
+      const S2 = L.store;
+      const up = e.target.closest('[data-up]'), ren = e.target.closest('[data-ren]'), del = e.target.closest('[data-del]');
+      if (up) {
+        const locs = S2.locations(job.id); const i = locs.findIndex((l) => l.id === up.getAttribute('data-up'));
+        if (i > 0) { const a = locs[i - 1], b = locs[i]; const t = a.sort_order; a.sort_order = b.sort_order; b.sort_order = t; if (a.sort_order === b.sort_order) b.sort_order--; await S2.save('locations', a); await S2.save('locations', b); draw(); }
+      }
+      if (ren) {
+        const l = S2.get('locations', ren.getAttribute('data-ren'));
+        const name = await UI.prompt('Rename location', 'Name', l.name, 'Save');
+        if (name) { l.name = name; await S2.save('locations', l); draw(); }
+      }
+      if (del) {
+        const l = S2.get('locations', del.getAttribute('data-del'));
+        const n = S2.photos(job.id).filter((p) => p.location_id === l.id).length;
+        if (!(await UI.confirm('Remove “' + l.name + '”?', n ? n + ' photo(s) will move to “No location”.' : 'This location has no photos.', 'Remove', true))) return;
+        for (const p of S2.photos(job.id).filter((x) => x.location_id === l.id)) { p.location_id = null; await S2.save('photos', p); }
+        await S2.remove('locations', l.id); draw();
+      }
+      if (e.target.closest('[data-add]')) addLocationSheet(job, draw);
+    });
+  }
+
+  function addLocationSheet(job, after) {
+    const S = L.store;
+    const locs = S.locations(job.id);
+    const areas = Array.from(new Set(locs.map((l) => l.area || 'External').concat(['External', 'Ground floor', 'Level 1'])));
+    const have = new Set(locs.map((l) => l.name.toLowerCase()));
+    const T = L.screens.TEMPLATES;
+    const quick = [];
+    Object.keys(T).forEach((k) => T[k].locs.forEach((x) => { if (!have.has(x[1].toLowerCase()) && !quick.find((q) => q[1] === x[1])) quick.push(x); }));
+    const s = UI.sheet({
+      title: 'Add location',
+      body: '<form><label class="field"><span>Area</span><input name="area" list="areas" value="' + U.esc(locs.length ? locs[locs.length - 1].area : 'External') + '"><datalist id="areas">' + areas.map((a) => '<option value="' + U.esc(a) + '">').join('') + '</datalist></label>' +
+        '<label class="field"><span>Name</span><input name="name" placeholder="e.g. Bedroom 2, Kerb outside No. 5" required></label>' +
+        '<button class="btn btn-primary btn-block">Add</button></form>' +
+        '<div class="chip-group"><div class="label-caps">Quick add</div><div class="chips">' + quick.slice(0, 24).map((x) => '<button type="button" class="chip std" data-q="' + U.esc(x[1]) + '" data-a="' + U.esc(x[0]) + '">' + U.esc(x[1]) + '</button>').join('') + '</div></div>',
+    });
+    const f = s.el.querySelector('form');
+    const add = async (area, name) => { const n = S.locations(job.id).length; await S.save('locations', { job_id: job.id, area: area || 'External', name, sort_order: n + 1 }); };
+    f.onsubmit = async (e) => { e.preventDefault(); await add(f.area.value.trim(), f.name.value.trim()); s.close(); after(); UI.toast('Location added'); };
+    s.el.addEventListener('click', async (e) => {
+      const b = e.target.closest('[data-q]'); if (!b) return;
+      await add(b.getAttribute('data-a'), b.getAttribute('data-q')); b.remove(); after(); UI.toast(b.getAttribute('data-q') + ' added');
+    });
+  }
+
+  // ---------- details tab (site particulars) ----------
+  function renderDetails(job, el) {
+    const S = L.store;
+    const ro = S.canEditJob(job) ? '' : ' readonly';
+    const dis = S.canEditJob(job) ? '' : ' disabled';
+    const team = S.team().filter((m) => m.role !== 'viewer');
+    const who = (name, sel, list) => '<select name="' + name + '"' + dis + '>' + (list || team).map((m) => '<option value="' + m.user_id + '"' + (m.user_id === sel ? ' selected' : '') + '>' + U.esc(m.profile.full_name) + '</option>').join('') + '</select>';
+    const f = (label, name, type) => '<label class="field"><span>' + label + '</span><input name="' + name + '" type="' + (type || 'text') + '" value="' + U.esc(job[name] || '') + '"' + ro + '></label>';
+    el.innerHTML = '<form id="det"><div class="form-cols"><div>' +
+      '<div class="label-caps form-section" style="margin-top:4px">Site particulars (report section 1.3)</div>' +
+      f('Project number', 'job_number') + f('Address', 'address') +
+      '<div class="two">' + f('Suburb', 'suburb') + '<div class="two" style="gap:8px">' + f('State', 'state') + f('Postcode', 'postcode') + '</div></div>' +
+      f('Client', 'client_name') + f('Property owner', 'property_owner') +
+      '<label class="field"><span>Survey type</span><select name="survey_type"' + dis + '>' + ['Condition Assessment (External + Internal)', 'Condition Assessment (External)', 'Condition Assessment (Internal)'].map((o) => '<option' + (o === job.survey_type ? ' selected' : '') + '>' + o + '</option>').join('') + '</select></label>' +
+      '<label class="field"><span>Access</span><select name="access"' + dis + '>' + ['Private Property', 'Public areas only', 'Residential areas only'].map((o) => '<option' + (o === job.access ? ' selected' : '') + '>' + o + '</option>').join('') + '</select></label>' +
+      '<div class="two">' + f('Date of inspection', 'inspection_date', 'date') + f('Date of report', 'report_date', 'date') + '</div>' +
+      '<label class="field"><span>Construction works (project introduction)</span><textarea name="works_description"' + ro + '>' + U.esc(job.works_description || '') + '</textarea></label>' +
+      '<label class="field"><span>Additional notes</span><textarea name="additional_notes" placeholder="e.g. Parked cars obstructing view of some areas."' + ro + '>' + U.esc(job.additional_notes || '') + '</textarea></label>' +
+      '</div><div>' +
+      '<div class="label-caps form-section">Site</div><div class="smap-mount"></div>' +
+      '<div class="label-caps form-section">People</div>' +
+      '<label class="field"><span>Inspected by</span>' + who('surveyor_id', job.surveyor_id) + '</label>' +
+      '<label class="field"><span>Report by</span>' + who('report_by_id', job.report_by_id) + '</label>' +
+      '<label class="field"><span>Report sign-off (approver)</span>' + who('approver_id', job.approver_id, S.team().filter((m) => m.role === 'approver' || m.role === 'admin')) + '</label>' +
+      '<div class="label-caps form-section">Survey</div>' +
+      '<label class="field"><span>Pre- or post-construction</span><select name="report_kind"' + dis + '><option value="pre_construction"' + (job.report_kind !== 'post_construction' ? ' selected' : '') + '>Pre-construction</option><option value="post_construction"' + (job.report_kind === 'post_construction' ? ' selected' : '') + '>Post-construction</option></select></label>' +
+      // tidy a finished project off the Projects list (nothing is deleted), or bring it back
+      (S.canArchive() ? (job.archived_at
+        ? '<button type="button" class="btn btn-ghost btn-block" data-restore style="margin-top:18px">' + UI.icon.archive + 'Restore project</button>'
+        : '<button type="button" class="btn btn-ghost btn-block" data-archive style="margin-top:18px">' + UI.icon.archive + 'Archive project</button>') : '') +
+      (S.can('admin') ? '<button type="button" class="btn btn-danger btn-block" data-deljob style="margin-top:10px">' + UI.icon.trash + 'Delete project</button>' : '') +
+      '</div></div></form>';
+    const form = U.$('#det');
+    // the site box (js/map.js): the site on a satellite map, its outline, and the drive from the office. It looks the address up again
+    // when it changes; if the address can't be found exactly, it falls back on where the project's photos were taken.
+    const canEditSite = S.canEditJob(job);
+    const gps = S.photos(job.id).filter((p) => p.latitude != null && p.longitude != null);
+    const near = gps.length ? [gps.reduce((s, p) => s + p.latitude, 0) / gps.length, gps.reduce((s, p) => s + p.longitude, 0) / gps.length] : null;
+    const sm = L.siteMap.mount(U.$('.smap-mount', form), job, { editable: canEditSite, near,
+      onChange: async (x) => { Object.assign(job, x); await S.save('jobs', job); } });
+    if (canEditSite) {
+      const val = (n) => form.querySelector('[name="' + n + '"]').value;
+      const findSite = () => sm.locate({ address: val('address'), suburb: val('suburb'), state: val('state'), postcode: val('postcode') });
+      ['address', 'suburb', 'state', 'postcode'].forEach((n) => form.querySelector('[name="' + n + '"]').addEventListener('change', findSite));
+      // projects made before the site box, or left in the middle of the suburb: look the address up again when Details opens
+      if (job.latitude == null || job.site_approx === 'suburb') findSite();
+    }
+    let t = null;
+    const save = () => {
+      clearTimeout(t);
+      t = setTimeout(async () => {
+        const d = Object.fromEntries(new FormData(form).entries());
+        Object.assign(job, d);
+        job.title = [job.address, job.suburb].filter(Boolean).join(', ');
+        await S.save('jobs', job);
+        U.$('.jhead-title').textContent = job.title || 'Untitled project';
+      }, 400);
+    };
+    form.addEventListener('input', save);
+    form.addEventListener('change', save);
+    const arch = form.querySelector('[data-archive]');
+    if (arch) arch.onclick = async () => {
+      if (!(await UI.confirm('Archive ' + job.job_number + '?', 'It moves to Archived projects and comes off your Projects list. Nothing is deleted, and you can restore it any time.', 'Archive'))) return;
+      job.archived_at = U.nowISO(); job.archived_by = S.me().id;
+      await S.save('jobs', job); UI.toast(job.job_number + ' archived'); location.hash = '#/jobs';
+    };
+    const del = form.querySelector('[data-deljob]');
+    if (del) del.onclick = async () => {
+      if (!(await UI.confirm('Delete ' + job.job_number + '?', 'The project, its locations and photos will be removed from the demo.', 'Delete', true))) return;
+      await S.remove('jobs', job.id); UI.toast('Project deleted'); location.hash = '#/jobs';
+    };
+    return () => sm.destroy();
+  }
+
+  // ---------- report tab ----------
+  function renderReport(job, el) {
+    const S = L.store;
+    const settings = job.report_settings || (job.report_settings = { per_page: 4 });
+    const photos = S.photos(job.id);
+    const included = photos.filter((p) => p.include_in_report !== false).length;
+    const reps = S.reports(job.id);
+    const plans = L.plans.forJob(job.id);
+    const pinned = photos.filter((p) => L.plans.ofPhoto(p)).length;
+    el.innerHTML = '<div class="report-cols"><div>' +
+      '<div class="card"><div class="row"><span class="h-micro grow">Condition Assessment Report</span>' + UI.badge(job.status) + '</div>' +
+        '<p class="small muted" style="margin:6px 0 14px">' + (job.report_kind === 'post_construction' ? 'Post' : 'Pre') + '-Construction, Astrea 2026 Universal template. ' + included + ' of ' + photos.length + ' photos included.</p>' +
+        (S.canEditJob(job) ? '<a class="btn btn-blue btn-block" href="#/job/' + job.id + '/report/photos">' + UI.icon.image + 'Choose photos and make report</a>'
+          : '<a class="btn btn-blue btn-block" href="#/job/' + job.id + '/report/preview">' + UI.icon.doc + 'Preview report</a>') + '</div>' +
+      '<div class="label-caps form-section">Photos per page</div>' +
+      '<div class="radio-row">' + [2, 4, 6].map((n) => '<label><input type="radio" name="pp" value="' + n + '"' + (settings.per_page === n ? ' checked' : '') + (S.canEditJob(job) ? '' : ' disabled') + '><span>' + n + '</span></label>').join('') + '</div>' +
+      '<div class="label-caps form-section">Plans (appendix 2.1)</div>' +
+      '<p class="small muted" style="margin:0 2px 10px">' + (plans.length ? U.plural(plans.length, 'plan') + ' with ' + U.plural(pinned, 'photo pin') + ' print in the appendix, one plan per page.'
+        : 'No plans yet. The appendix shows an empty frame until one is added.') + '</p>' +
+      '<a class="btn btn-ghost btn-block" href="#/job/' + job.id + '/plans">' + UI.icon.map + (plans.length ? 'Open plans' : 'Add plans') + '</a>' +
+      '</div><div>' +
+      '<div class="label-caps form-section">Revisions</div>' +
+      (reps.length ? '<div class="list">' + reps.map((r) => '<div class="list-item"><span class="grow"><span class="title">Rev ' + U.esc(r.revision) + ' · ' + U.esc(r.description) + '</span>' +
+        '<div class="meta">' + U.esc(r.status) + (r.issued_at ? ' ' + U.fmtDate(r.issued_at) : '') + (r.issued_by && S.profile(r.issued_by) ? ' by ' + U.esc(S.profile(r.issued_by).full_name) : '') + '</div></span></div>').join('') + '</div>'
+        : '<p class="small muted" style="margin:0 2px">Nothing issued yet. Issuing creates Rev A.</p>') +
+      '</div></div>';
+
+    el.querySelectorAll('input[name="pp"]').forEach((r) => r.addEventListener('change', async () => { settings.per_page = Number(r.value); await S.save('jobs', job); UI.toast(r.value + ' photos per page'); }));
+  }
+
+  // ---------- plans tab: the site drawings, with every pinned photo on them (tap a pin to open the photo) ----------
+  function renderPlans(job, el) {
+    const S = L.store, P = L.plans;
+    const canEdit = S.canEditJob(job);
+    const plans = P.forJob(job.id);
+    const order = S.reportOrder(job.id);
+    const todo = order.filter((p) => !P.ofPhoto(p));
+    el.innerHTML = (canEdit ? P.dropzone() : '') +
+      (plans.length ? '<p class="small muted plans-sum">' + (order.length ? (todo.length ? todo.length + ' of ' + U.plural(order.length, 'photo') + ' not pinned yet.' : 'Every photo is pinned.') : 'No photos yet.') +
+        (todo.length && canEdit ? ' <a href="#/photo/' + todo[0].id + '">Pin the next one</a>' : '') + '</p>' : '') +
+      (plans.length ? plans.map((pl) => {
+        const groups = P.pins(pl, order);
+        return '<section class="plan-card"><div class="plan-card-head"><b class="grow">' + U.esc(pl.caption || 'Plan') + '</b>' +
+          '<span class="small muted">' + U.plural(groups.reduce((n, g) => n + g.photos.length, 0), 'photo') + ' pinned</span>' +
+          (canEdit ? '<button class="icon-btn" data-rename="' + pl.id + '" aria-label="Rename plan">' + UI.icon.pen + '</button>' +
+            '<button class="icon-btn" data-delplan="' + pl.id + '" aria-label="Delete plan">' + UI.icon.trash + '</button>' : '') +
+          '</div>' + P.view(pl, { link: true, groups }) + '</section>';
+      }).join('') : UI.empty('art:pipes-b', 'No plans yet', canEdit ? 'Add the site drawings (PDF, JPG or PNG), then pin each photo where it was taken.' : 'No site drawings have been added to this project.'));
+    P.hydrate(el);
+    if (!canEdit) return;
+    P.bindDrop(el, async (files) => {
+      UI.toast('Adding plans…');
+      const res = await P.importFiles(job, files, (t) => UI.toast(t));
+      UI.toast(res.failed.length ? 'Couldn’t add ' + res.failed.join(', ') : U.plural(res.added, 'plan') + ' added');
+      L.router.refresh();
+    });
+    el.addEventListener('click', async (e) => {
+      const rn = e.target.closest('[data-rename]');
+      if (rn) {
+        const pl = S.get('floor_plans', rn.getAttribute('data-rename'));
+        const v = await UI.prompt('Rename plan', 'Name (e.g. Ground floor)', pl.caption || '', 'Save');
+        if (v) { pl.caption = v; await S.save('floor_plans', pl); L.router.refresh(); }
+        return;
+      }
+      const dl = e.target.closest('[data-delplan]');
+      if (dl) {
+        const pl = S.get('floor_plans', dl.getAttribute('data-delplan'));
+        if (!(await UI.confirm('Delete this plan?', 'Photos pinned on it lose their pins. The photos themselves stay.', 'Delete', true))) return;
+        await P.remove(pl); UI.toast('Plan deleted'); L.router.refresh();
+      }
+    });
+  }
+})(window.Lapis);

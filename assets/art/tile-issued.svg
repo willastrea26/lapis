@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" fill="#1F68DB" stroke="#fff" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">
+  <!-- Issued: the finished report, ticked off, going out in an envelope to the client -->
+  <path d="M26 184 V96 L100 46 L174 96 V184 Z"/>
+  <path d="M26 96 H174" fill="none"/>
+  <g transform="rotate(-5 100 100)">
+    <path d="M54 26 H128 L148 46 V164 H54 Z"/>
+    <path d="M128 26 V46 H148" fill="none"/>
+    <path d="M66 48 H112 M66 60 H120 M66 72 H100" fill="none"/>
+    <circle cx="124" cy="92" r="14" fill="none"/>
+    <path d="M117 92 l5 5 l9 -10" fill="none" stroke-width="2.6"/>
+  </g>
+  <path d="M26 112 L100 152 L174 112 V184 H26 Z"/>
+  <path d="M26 184 L84 144 M174 184 L116 144" fill="none"/>
+</svg>

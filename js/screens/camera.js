@@ -1,0 +1,173 @@
+/* Lapis: camera. Live viewfinder where the browser allows it, otherwise the phone's own camera. */
+(function (L) {
+  'use strict';
+  const U = L.U, UI = L.UI;
+
+  L.screens.camera = function (jobId) {
+    const S = L.store;
+    const job = S.get('jobs', jobId);
+    if (!job) { location.replace('#/jobs'); return; }
+    if (!S.canEditJob(job)) { location.replace('#/job/' + jobId); return; }
+    document.body.dataset.screen = 'camera';
+
+    const key = 'lapis.loc.' + jobId;
+    let locId = sessionStorage.getItem(key);
+    if (!S.get('locations', locId)) locId = (S.locations(jobId)[0] || {}).id || null;
+    let stream = null, watchId = null, gps = null, last = null, busy = false;
+
+    const std = S.phrases('standard');
+    L.view.innerHTML =
+      '<div class="cam">' +
+        '<video class="cam-video" playsinline muted autoplay></video>' +
+        '<div class="cam-fallback" hidden><div>' + UI.icon.camera.replace('class="ic"', 'class="ic" style="width:46px;height:46px"') +
+          '<div class="h-small" style="margin-top:8px">Live camera not available here</div>' +
+          '<p>Use your device’s camera instead, or add photos you already have with the library button. Each photo comes straight back here, filed to the location above.</p>' +
+          '<label class="btn btn-primary">' + UI.icon.camera + 'Open camera<input type="file" accept="image/*" capture="environment" hidden data-native></label></div></div>' +
+        '<div class="cam-flash"></div>' +
+        '<div class="cam-top"><button class="icon-btn" data-back="#/job/' + jobId + '/photos" aria-label="Close camera">' + UI.icon.close + '</button>' +
+          '<div class="cam-loc"><button class="loc-chip" data-loc>' + UI.icon.pin + '<span class="loc-name"></span>' + UI.icon.down + '</button></div>' +
+          '<span class="cam-count"></span></div>' +
+        '<div class="cam-bottom">' +
+          '<div class="cam-last-text"><span class="muted-w">Pick the location, then shoot. Comment as you go or later.</span></div>' +
+          '<div class="cam-quick">' +
+            '<button class="chip" data-comment>' + UI.icon.mic.replace('class="ic"', 'class="ic" style="width:18px;height:18px;margin-right:6px"') + 'Comment</button>' +
+            std.slice(0, 2).map((p) => '<button class="chip" data-std="' + U.esc(p.text) + '"></button>').join('') +
+            '<button class="chip" data-same>Same as last</button>' +
+            (L.plans.forJob(jobId).length ? '<button class="chip" data-pinplan>' + UI.icon.pin.replace('class="ic"', 'class="ic" style="width:18px;height:18px;margin-right:6px"') + 'Pin on plan</button>' : '') +
+          '</div>' +
+          '<div class="cam-controls"><div class="left"><button class="cam-thumb" data-open aria-label="Open last photo" hidden><img alt=""></button></div>' +
+            '<button class="shutter" data-shoot aria-label="Take photo"></button>' +
+            '<div class="right"><label class="cam-side" aria-label="Add photos from the library">' + UI.icon.image + '<input type="file" accept="image/*" multiple hidden data-library></label></div></div>' +
+        '</div>' +
+        '<input type="file" accept="image/*" capture="environment" hidden data-native-hidden>' +
+      '</div>';
+
+    const root = U.$('.cam');
+    const video = root.querySelector('video');
+    const countEl = root.querySelector('.cam-count');
+    const lastText = root.querySelector('.cam-last-text');
+    const thumbBtn = root.querySelector('[data-open]');
+
+    const locName = () => { const l = S.get('locations', locId); return l ? l.name : 'No location'; };
+    const paint = () => {
+      root.querySelector('.loc-name').textContent = locName();
+      countEl.textContent = S.photos(jobId).length;
+      root.querySelectorAll('[data-std]').forEach((b) => { b.textContent = b.getAttribute('data-std').replace('{location}', U.lowerFirst(locName())); });
+    };
+    const paintLast = async () => {
+      if (!last) return;
+      const n = S.reportOrder(jobId).findIndex((p) => p.id === last.id) + 1;
+      lastText.innerHTML = '<b>Photo ' + n + '</b> · ' + (last.comment ? U.esc(last.comment) : '<span class="muted-w">no comment yet</span>') +
+        (L.plans.ofPhoto(last) ? ' <span class="muted-w">· pinned</span>' : '');
+      thumbBtn.hidden = false;
+      const u = await S.photoUrl(last, 'thumb'); if (u) thumbBtn.querySelector('img').src = u;
+    };
+    paint();
+
+    async function start() {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { root.querySelector('.cam-fallback').hidden = false; return; }
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1440 } } });
+        if (!video.isConnected) { stream.getTracks().forEach((t) => t.stop()); return; }
+        video.srcObject = stream;
+      } catch (e) {
+        root.querySelector('.cam-fallback').hidden = false;
+      }
+    }
+    start();
+    if (navigator.geolocation) {
+      try {
+        watchId = navigator.geolocation.watchPosition((pos) => { gps = { lat: pos.coords.latitude, lng: pos.coords.longitude, acc: pos.coords.accuracy }; },
+          () => {}, { enableHighAccuracy: true, maximumAge: 15000, timeout: 20000 });
+      } catch (e) { /* no GPS */ }
+    }
+
+    // where: the position to record; by default this device's position right now (the photo was just taken here)
+    async function addBlob(blob, where) {
+      last = await S.addPhoto({ jobId, locationId: locId, blob, gps: where === undefined ? gps : where });
+      await L.plans.carry(last); // same spot as the last pinned photo in this location, so it's one tap per location
+      if (job.status === 'draft') { job.status = 'on_site'; await S.save('jobs', job); }
+      paint(); paintLast();
+    }
+    async function shoot() {
+      if (busy) return;
+      if (!stream || !video.videoWidth) { root.querySelector('[data-native-hidden]').click(); return; }
+      busy = true;
+      const flash = root.querySelector('.cam-flash'); flash.classList.remove('go'); void flash.offsetWidth; flash.classList.add('go');
+      const c = document.createElement('canvas'); c.width = video.videoWidth; c.height = video.videoHeight;
+      c.getContext('2d').drawImage(video, 0, 0);
+      const blob = await L.images.canvasToBlob(c, 'image/jpeg', 0.9);
+      try { await addBlob(blob); } finally { busy = false; }
+    }
+    async function addFiles(files, fromLibrary) {
+      const list = Array.from(files || []); // copy now: the input is cleared straight after
+      for (const f of list) {
+        // where it was taken: the position the camera wrote into the photo if there is one; a photo just taken with the phone's
+        // camera uses this device's position; an older library photo without one gets none, rather than where you are now
+        const own = await L.images.exifGps(f);
+        await addBlob(f, own || (fromLibrary ? null : gps));
+      }
+      if (list.length > 1) UI.toast(list.length + ' photos added to ' + locName());
+    }
+
+    const applyComment = async (text, source) => {
+      if (!last) { UI.toast('Take a photo first'); return; }
+      last.comment = text; last.comment_source = source; await S.save('photos', last); paintLast();
+    };
+    const openComposer = () => {
+      if (!last) { UI.toast('Take a photo first'); return; }
+      const n = S.reportOrder(jobId).findIndex((p) => p.id === last.id) + 1;
+      let api = null;
+      const s = UI.sheet({
+        title: 'Photo ' + n + ' · ' + locName(),
+        body: '<div class="photo-frame" style="aspect-ratio:16/9;margin-bottom:12px"><img data-photo-src="' + last.id + '" alt=""></div>' + UI.composer.html(last),
+        onClose: () => { if (api) api.destroy(); paintLast(); },
+      });
+      api = UI.composer.bind(s.el, last);
+      UI.hydrate(s.el);
+    };
+
+    // pin the last photo: tap where you're standing; the sheet closes itself so you can keep shooting
+    const openPin = () => {
+      if (!last) { UI.toast('Take a photo first'); return; }
+      const n = S.reportOrder(jobId).findIndex((p) => p.id === last.id) + 1;
+      const s = UI.sheet({ title: 'Photo ' + n + ': tap where you are', body: '<div class="plan-picker"></div>', onClose: paintLast });
+      L.plans.picker(s.el.querySelector('.plan-picker'), last, (p) => {
+        if (!p.plan_id) return;
+        UI.toast('Pinned. The next photos in ' + locName() + ' go on the same spot.');
+        setTimeout(s.close, 350);
+      });
+    };
+
+    root.addEventListener('click', async (e) => {
+      if (e.target.closest('[data-shoot]')) return shoot();
+      if (e.target.closest('[data-pinplan]')) return openPin();
+      if (e.target.closest('[data-open]') && last) { location.hash = '#/photo/' + last.id; return; }
+      if (e.target.closest('[data-comment]')) return openComposer();
+      const sb = e.target.closest('[data-std]');
+      if (sb) return applyComment(sb.getAttribute('data-std').replace('{location}', U.lowerFirst(locName())), 'standard');
+      if (e.target.closest('[data-same]')) {
+        const list = S.photos(jobId);
+        const prev = list.slice(0, -1).reverse().find((p) => (p.comment || '').trim());
+        if (!prev) { UI.toast('No earlier comment in this project yet'); return; }
+        return applyComment(prev.comment, 'standard');
+      }
+      if (e.target.closest('[data-loc]')) {
+        const id = await UI.pickLocation(jobId, locId);
+        if (id !== undefined) { locId = id; sessionStorage.setItem(key, id || ''); paint(); UI.toast('Now shooting: ' + locName()); }
+      }
+    });
+    root.addEventListener('change', (e) => {
+      const inp = e.target.closest('input[type="file"]');
+      if (inp) { addFiles(inp.files, inp.hasAttribute('data-library')); inp.value = ''; }
+    });
+    const onKey = (e) => { if ((e.key === ' ' || e.key === 'Enter') && !document.querySelector('.sheet-backdrop') && e.target === document.body) { e.preventDefault(); shoot(); } };
+    document.addEventListener('keydown', onKey);
+
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      if (stream) stream.getTracks().forEach((t) => t.stop());
+      if (watchId !== null && navigator.geolocation) navigator.geolocation.clearWatch(watchId);
+    };
+  };
+})(window.Lapis);
