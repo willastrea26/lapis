@@ -256,7 +256,7 @@ body[data-screen="signin"] .app { background: var(--blue); }
 .jhead-kind { display: none; } /* desktop only: the survey kind starts the strip under the header row */
 .tabs-bar, .jhead-actions { display: none; } /* wide screens only: tabs on the title row, buttons in the strip (see 1280px) */
 .tb-acts { display: contents; }
-.stages { list-style: none; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); margin: 22px 0 0; padding: 0; }
+.stages { list-style: none; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); margin: 22px 0 0; padding: 0; }
 .stages li { position: relative; padding-top: 28px; font-size: 12.5px; color: var(--muted); }
 .stages li::before { content: ""; position: absolute; top: 10px; left: 24px; right: 4px; height: 2px; border-radius: 2px; background: var(--line); }
 .stages li:last-child::before { display: none; }
@@ -1396,10 +1396,10 @@ body[data-mode="field"]:is([data-screen="fhome"], [data-screen="fjob"]) .app { b
 @media (min-width: 700px) { body[data-mode="field"] { --app-w: 100vw; } } /* the iPad: edge to edge, whatever its size or way up */
 .fpage { padding-top: 18px; padding-bottom: calc(96px + var(--safe-b)); }
 
-/* My jobs: the blue header with Quick add, then sections of big job cards */
+/* My jobs: the blue header with New project, then sections of big job cards */
 .fhome-bar-acts { display: flex; align-items: center; gap: 10px; }
 .fh-add { display: inline-flex; align-items: center; gap: 6px; height: 40px; padding: 0 14px 0 11px; border-radius: 99px; border: 1px solid rgba(255,255,255,.5);
-  background: rgba(255,255,255,.14); color: #fff; font: inherit; font-size: 14.5px; font-weight: 500; cursor: pointer; }
+  background: rgba(255,255,255,.14); color: #fff; font: inherit; font-size: 14.5px; font-weight: 500; cursor: pointer; text-decoration: none; }
 .fh-add .ic { width: 18px; height: 18px; }
 .fsec + .fsec { margin-top: 26px; }
 .fsec-title { display: flex; align-items: center; gap: 8px; margin: 0 2px 12px; font-size: 19px; font-weight: 500; letter-spacing: -0.02em; color: var(--navy); }
@@ -1478,5 +1478,47 @@ button.floc:active { background: var(--blue-50); }
 .floc-add { margin-top: 16px; }
 @media (max-width: 480px) { .floc-thumbs img:nth-child(n+2) { display: none; } }
 
-/* quick add */
-.qa-here { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: -4px 0 14px; }
+
+/* Dropbox: choosing a project's folder (.box-pick in a sheet), and the folder row on the wizard, Details and Settings (.box-here) */
+.box-crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 4px; margin: 0 0 10px; font-size: 14px; color: var(--muted); }
+.box-crumbs button { display: inline-flex; align-items: center; gap: 6px; border: 0; background: none; padding: 6px 6px; border-radius: 8px; font: inherit; color: var(--blue); cursor: pointer; }
+.box-crumbs button[aria-current] { color: var(--navy); font-weight: 500; }
+.box-crumbs .ic { width: 18px; height: 18px; }
+.box-list { border: 1px solid var(--line); border-radius: 14px; overflow: hidden; max-height: min(46vh, 420px); overflow-y: auto; }
+.box-item { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 52px; padding: 8px 12px 8px 14px; border: 0; border-bottom: 1px solid var(--line);
+  background: #fff; font: inherit; font-size: 15px; color: var(--navy); text-align: left; cursor: pointer; }
+.box-item:last-child { border-bottom: 0; }
+.box-item > .ic:first-child { color: var(--blue); }
+.box-item > .ic:last-child { width: 18px; height: 18px; color: var(--muted); }
+.box-item .grow { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.box-item small { color: var(--muted); font-size: 13px; flex: none; }
+.box-item.is-file > .ic:first-child { color: var(--navy); }
+.box-empty { margin: 0; padding: 18px 14px; color: var(--muted); font-size: 14.5px; text-align: center; }
+.box-new { margin: 10px 0 0; }
+.box-will { margin: 14px 2px 12px; padding: 10px 12px; border-radius: 12px; background: var(--blue-50); color: var(--navy); line-height: 1.45; word-break: break-word; }
+.box-will b { font-weight: 500; }
+.box-pick > .btn-block { margin-top: 12px; }
+.box-pretend { margin: 12px 2px 0; text-align: center; }
+.box-here { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; padding: 12px 12px 12px 14px; border: 1px solid var(--line); border-radius: 14px; background: #fff; }
+.box-here > .ic { color: var(--blue); }
+.box-here .grow { flex: 1 1 170px; min-width: 0; }
+.box-here b { display: block; font-weight: 500; color: var(--navy); overflow-wrap: anywhere; }
+.box-here small { display: block; color: var(--muted); font-size: 13px; line-height: 1.4; overflow-wrap: anywhere; }
+.box-here small:empty, .box-here small span:empty { display: none; }
+.box-here-acts { display: flex; gap: 6px; flex: none; margin-left: auto; }
+.box-card { padding: 0; border: 0; }
+.fcard-up { display: flex; align-items: center; gap: 6px; margin-top: 8px; font-size: 13.5px; color: var(--muted); }
+.fcard-up .ic { width: 17px; height: 17px; color: var(--blue); }
+.fcard-up span:empty { display: none; }
+
+/* making the report PDF: progress while it's made; the pages are laid out off screen at A4 size and drawn one by one */
+.pdf-progress .bar { height: 8px; margin: 6px 0 10px; }
+.pdf-progress .bar i { display: block; height: 100%; background: var(--blue); border-radius: inherit; transition: width .25s ease; }
+.pdf-progress p { margin: 0; }
+.pdf-stage { position: fixed; left: -12000px; top: 0; width: 794px; pointer-events: none; z-index: -1; }
+.pdf-stage section.rp { margin: 0 !important; box-shadow: none !important; transform: none !important; }
+/* the PDF maker draws this font's text a few pixels lower than the browser does: give the tight boxes room underneath */
+.pdf-stage .rp-photo .cap .cm, .pdf-stage .rp-photo .cap .loc { padding-bottom: 4px; }
+.pdf-stage .rp-photo .cap .hd { margin-bottom: 0; }
+.pdf-stage .rp-photo .cap .ph { line-height: 10px; padding: 0 7px 8px; }
+.pdf-stage .rp-photo .cap .cls { line-height: 10px; padding: 0 6px 6px; }

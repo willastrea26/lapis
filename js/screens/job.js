@@ -4,36 +4,35 @@
   const U = L.U, UI = L.UI;
   const TABS = [['photos', 'Photos'], ['plans', 'Plans'], ['map', 'Map'], ['locations', 'Locations'], ['details', 'Details'], ['report', 'Report']];
 
-  // where the job stands and the next step's button (on desktop the button sits in the header row, beside Preview report)
+  // The job's life: set up (desktop or iPad) → on site (iPad) → Send to office (draft report, photos and data to its Dropbox
+  // folder) → review on the desktop → Finish and archive (the final report goes into Dropbox in place of the draft).
+  // flowParts gives where the job stands and the next step's button (on desktop the button sits in the header row).
   function flowParts(job) {
     const S = L.store;
     const st = S.stats(job.id);
-    const approver = S.profile(job.approver_id);
-    const reports = S.reports(job.id);
-    const last = reports[reports.length - 1];
+    const edit = S.can('edit');
     let text = '', btn = '';
-    if (job.status === 'draft') { text = '<b>Not started.</b> Start when you arrive on site.'; if (S.can('edit')) btn = '<button class="btn btn-primary btn-sm" data-flow="on_site">Start survey</button>'; }
+    if (job.status === 'draft') { text = '<b>Ready for site.</b> Start when you arrive.'; if (edit) btn = '<button class="btn btn-primary btn-sm" data-flow="on_site">Start survey</button>'; }
     if (job.status === 'on_site') {
       text = '<b>On site.</b> ' + st.done + ' of ' + st.total + ' photos commented.';
-      // on the iPad the job goes back to the office when the fieldwork is done; in the office it can go straight to review
-      if (S.can('edit')) btn = UI.field() ? '<button class="btn btn-navy btn-sm" data-flow="field_done">' + UI.icon.send + 'Send to office</button>'
-        : '<button class="btn btn-blue btn-sm" data-flow="in_review">' + UI.icon.send + 'Send for review</button>';
+      // on the iPad the job goes to the office (Dropbox) when the fieldwork is done; on the computer it goes straight to review
+      if (edit) btn = UI.field() ? '<button class="btn btn-navy btn-sm" data-flow="field_done">' + UI.icon.send + 'Send to office</button>'
+        : '<button class="btn btn-blue btn-sm" data-flow="in_review">' + UI.icon.review + 'Start review</button>';
     }
     if (job.status === 'field_done') {
-      if (UI.field()) {
-        text = '<b>Sent to office' + (job.field_done_at ? ' ' + U.fmtDate(job.field_done_at) : '') + '.</b> The office makes the report from here.';
-        if (S.can('edit')) btn = '<button class="btn btn-ghost btn-sm" data-flow="reopen">Reopen for photos</button>';
-      } else if (job.needs_setup) {
-        text = '<b>Added on site.</b> Finish the setup on the Details tab, then make the report.';
-        if (S.can('edit')) btn = '<a class="btn btn-primary btn-sm" href="#/job/' + job.id + '/details">Finish setup</a>';
-      } else {
-        text = '<b>Back from site.</b> Choose the photos, make the report and send it for review.';
-        if (S.can('edit')) btn = '<button class="btn btn-blue btn-sm" data-flow="in_review">' + UI.icon.send + 'Send for review</button>';
-      }
+      text = UI.field() ? '<b>Sent to office' + (job.field_done_at ? ' ' + U.fmtDate(job.field_done_at) : '') + '.</b> ' + uploadText(job)
+        : '<b>Back from site.</b> Check the photos, comments and report, then finish it.';
+      if (edit) btn = UI.field() ? '<button class="btn btn-ghost btn-sm" data-flow="reopen">Reopen for photos</button>'
+        : '<button class="btn btn-blue btn-sm" data-flow="in_review">' + UI.icon.review + 'Start review</button>';
     }
-    if (job.status === 'in_review') { text = '<b>In review.</b> Waiting for sign-off' + (approver ? ' by ' + U.esc(approver.full_name) : '') + '.'; if (S.can('approve')) btn = '<button class="btn btn-primary btn-sm" data-flow="approved">' + UI.icon.check + 'Approve</button>'; }
-    if (job.status === 'approved') { text = '<b>Approved.</b> Ready to issue.'; if (S.can('approve')) btn = '<button class="btn btn-primary btn-sm" data-flow="issued">' + UI.icon.send + 'Issue report</button>'; }
-    if (job.status === 'issued') { text = '<b>Issued' + (last ? ' (Rev ' + U.esc(last.revision) + ')' : '') + '</b>' + (last && last.issued_at ? ' on ' + U.fmtDate(last.issued_at) : '') + '.'; if (S.can('edit')) btn = '<button class="btn btn-ghost btn-sm" data-flow="revise">Start revision</button>'; }
+    if (job.status === 'in_review' || job.status === 'approved') {
+      text = '<b>In review.</b> Check the photos, comments and report, then finish it.';
+      if (edit && !UI.field()) btn = '<button class="btn btn-primary btn-sm" data-flow="finish">' + UI.icon.check + 'Finish and archive</button>';
+    }
+    if (job.status === 'issued') {
+      text = '<b>Finished' + (job.report_date ? ' ' + U.fmtDate(job.report_date) : '') + '.</b> ' + uploadText(job);
+      btn = '<button class="btn btn-primary btn-sm" data-flow="download">' + UI.icon.download + 'Final report</button>';
+    }
     return { text, btn };
   }
   function flowBar(job) {
@@ -41,10 +40,26 @@
     return '<div class="flow"><div class="flow-text">' + f.text + '</div>' + f.btn + '</div>';
   }
 
-  // where the job is in its life: set up, on site, review, approval, issue
-  const STAGES = [['draft', 'Set up'], ['on_site', 'On site'], ['field_done', 'Field complete'], ['in_review', 'In review'], ['approved', 'Approved'], ['issued', 'Issued']];
+  // where the job's files are: waiting for signal, sending, or in Dropbox (kept up to date as files go up; see js/send.js)
+  function uploadInner(job) {
+    const u = job.upload;
+    if (!job.dropbox_folder) return 'No Dropbox folder chosen yet.';
+    if (!u || u.kind === 'setup') return job.status === 'issued' ? 'Final report in Dropbox.' : '';
+    if (u.state === 'done') return u.kind === 'final' ? 'Final report in Dropbox.' : 'In Dropbox.';
+    if (u.state === 'waiting') return 'Waiting for signal: ' + u.done + ' of ' + u.total + ' files sent.';
+    return 'Sending to Dropbox: ' + u.done + ' of ' + u.total + ' files.';
+  }
+  const uploadText = (job) => '<span data-upload="' + job.id + '">' + uploadInner(job) + '</span>';
+  L.screens.uploadText = uploadText;
+  L.screens.uploadInner = uploadInner;
+  window.addEventListener('lapis:upload', () => document.querySelectorAll('[data-upload]').forEach((el) => {
+    const j = L.store.get('jobs', el.getAttribute('data-upload')); if (j) el.innerHTML = uploadInner(j);
+  }));
+
+  // where the job is in its life
+  const STAGES = [['draft', 'Set up'], ['on_site', 'On site'], ['field_done', 'Sent to office'], ['in_review', 'In review'], ['issued', 'Archived']];
   function stages(job) {
-    const at = STAGES.findIndex((s) => s[0] === job.status);
+    const at = STAGES.findIndex((s) => s[0] === (job.status === 'approved' ? 'in_review' : job.status));
     return '<ol class="stages" aria-label="Progress">' + STAGES.map((s, i) => '<li class="' + (i < at ? 'done' : i === at ? 'now' : 'next') + '"' + (i === at ? ' aria-current="step"' : '') + '>' +
       '<span class="st-dot">' + (i < at ? UI.icon.check : '') + '</span><span class="st-label">' + s[1] + '</span></li>').join('') + '</ol>';
   }
@@ -53,42 +68,48 @@
     const S = L.store;
     const st = S.stats(job.id);
     if (to === 'field_done') return sendToOffice(job);
-    if (to === 'reopen') { job.status = 'on_site'; await S.save('jobs', job); UI.toast('Reopened for more photos'); return true; }
+    if (to === 'finish') return finishJob(job);
+    if (to === 'download') { await downloadFinal(job); return false; }
+    if (to === 'reopen') { job.status = 'on_site'; await S.save('jobs', job); UI.toast('Reopened. Send it to the office again when you’re done.'); return true; }
     if (to === 'in_review' && job.needs_setup) { UI.toast('Finish the setup first (Details tab)'); location.hash = '#/job/' + job.id + '/details'; return false; }
-    if (to === 'in_review' && st.todo > 0) {
-      const ok = await UI.confirm('Send for review?', st.todo + ' photo' + (st.todo === 1 ? ' has' : 's have') + ' no comment yet.', 'Send anyway');
+    if (to === 'in_review' && job.status === 'on_site' && st.todo > 0) {
+      const ok = await UI.confirm('Start the review?', st.todo + ' photo' + (st.todo === 1 ? ' has' : 's have') + ' no comment yet.', 'Start review');
       if (!ok) return false;
-    }
-    if (to === 'revise') {
-      job.status = 'on_site'; await S.save('jobs', job); UI.toast('Revision started. The next issue will be a new revision.'); return true;
-    }
-    if (to === 'approved') {
-      job.status = 'approved'; job.approved_at = U.nowISO(); job.approver_id = job.approver_id || S.me().id;
-      await S.save('jobs', job);
-      if (!S.me().signature_path) UI.toast('Approved. Add your signature in Settings so it prints on the report.'); else UI.toast('Approved');
-      return true;
-    }
-    if (to === 'issued') {
-      const reps = S.reports(job.id);
-      const last = reps[reps.length - 1];
-      const rev = last ? String.fromCharCode(last.revision.charCodeAt(0) + 1) : 'A';
-      if (last && last.status === 'issued') { last.status = 'superseded'; await S.save('reports', last); }
-      job.status = 'issued'; job.report_date = U.todayISO();
-      await S.save('jobs', job);
-      await S.save('reports', {
-        job_id: job.id, revision: rev, description: rev === 'A' ? 'Initial issue' : 'Revised issue', status: 'issued',
-        settings: Object.assign({}, job.report_settings), prepared_by: job.report_by_id, approved_by: job.approver_id,
-        approved_at: job.approved_at || U.nowISO(), issued_by: S.me().id, issued_at: U.nowISO(),
-      });
-      UI.toast('Rev ' + rev + ' issued');
-      return true;
     }
     job.status = to; await S.save('jobs', job);
     UI.toast(UI.statusLabel(to));
     return true;
   }
 
-  // the iPad's last step on a job: check nothing's been missed, then hand it back to the office (status Field complete)
+  // the Dropbox folder for a job that doesn't have one yet (chosen "later" at setup)
+  async function ensureFolder(job) {
+    if (job.dropbox_folder) return true;
+    const B = L.box;
+    const parent = await B.pick({ title: 'Where in Dropbox?', jobName: B.jobFolderName(job) });
+    if (!parent) return false;
+    job.dropbox_parent = parent; job.dropbox_folder = B.join(parent, B.jobFolderName(job));
+    await L.store.save('jobs', job);
+    return true;
+  }
+  L.screens.ensureFolder = ensureFolder;
+
+  // make the report as a PDF on this device, showing how far along it is
+  async function makePdf(job, title) {
+    const s = UI.sheet({ title, body: '<div class="pdf-progress"><span class="bar"><i style="width:0%"></i></span><p class="small muted" data-msg>Getting the pages ready…</p></div>' });
+    const bar = s.el.querySelector('.bar i'), msg = s.el.querySelector('[data-msg]');
+    try {
+      const blob = await L.pdf.make(job.id, (n, of) => { bar.style.width = Math.round((n / of) * 100) + '%'; msg.textContent = 'Page ' + n + ' of ' + of; });
+      s.close();
+      return blob;
+    } catch (e) {
+      console.warn('PDF', e);
+      s.close(); UI.toast(e.message || 'Couldn’t make the report');
+      return null;
+    }
+  }
+
+  // the iPad's last step on a job: check nothing's been missed, make the draft report, and send it all to the job's Dropbox
+  // folder (it waits for signal if there's none)
   async function sendToOffice(job) {
     const S = L.store;
     const st = S.stats(job.id);
@@ -99,13 +120,56 @@
     if (empty.length) open.push(U.plural(empty.length, 'location') + ' with no photos (' + empty.slice(0, 3).map((l) => l.name).join(', ') + (empty.length > 3 ? ' …' : '') + ')');
     if (st.todo) open.push(U.plural(st.todo, 'photo') + ' with no comment');
     if (open.length && !(await UI.confirm('Send to the office?', 'Still open: ' + open.join(' and ') + '. Send it anyway, or go back and finish.', 'Send anyway'))) return false;
+    if (!(await ensureFolder(job))) return false;
     job.status = 'field_done'; job.field_done_at = U.nowISO(); job.field_done_by = S.me().id;
     await S.save('jobs', job);
-    UI.toast(job.job_number + ' sent to the office');
+    const pdf = await makePdf(job, 'Making the draft report');
+    await L.send.queue(job, 'field', pdf);
+    UI.toast(!pdf ? job.job_number + ': photos going to Dropbox; the office can make the report'
+      : L.box.online() ? 'Sending ' + job.job_number + ' to Dropbox' : job.job_number + ' goes to Dropbox when there’s signal');
     location.hash = '#/jobs';
     return false;
   }
   L.screens.sendToOffice = sendToOffice;
+
+  // the desktop's last step: the final report (with the reviewer's name on it) replaces the draft in Dropbox, and the job is archived
+  async function finishJob(job) {
+    const S = L.store;
+    if (job.needs_setup) { UI.toast('Finish the setup first (Details tab)'); location.hash = '#/job/' + job.id + '/details'; return false; }
+    const st = S.stats(job.id);
+    const ok = await UI.confirm('Finish and archive ' + job.job_number + '?',
+      'Lapis makes the final report with your name on it, puts it in the project’s Dropbox folder in place of the draft, and moves the project to Archived.' +
+      (st.todo ? ' ' + U.plural(st.todo, 'photo') + ' still ' + (st.todo === 1 ? 'has' : 'have') + ' no comment.' : ''), 'Finish and archive');
+    if (!ok || !(await ensureFolder(job))) return false;
+    const me = S.me();
+    const before = { status: job.status, report_date: job.report_date, approver_id: job.approver_id, approved_at: job.approved_at };
+    Object.assign(job, { status: 'issued', report_date: U.todayISO(), approver_id: me.id, approved_at: U.nowISO(), report_by_id: job.report_by_id || me.id });
+    await S.save('jobs', job);
+    const pdf = await makePdf(job, 'Making the final report');
+    if (!pdf) { Object.assign(job, before); await S.save('jobs', job); return true; }
+    const reps = S.reports(job.id), last = reps[reps.length - 1];
+    const rev = last ? String.fromCharCode(last.revision.charCodeAt(0) + 1) : 'A';
+    if (last && last.status === 'issued') { last.status = 'superseded'; await S.save('reports', last); }
+    await S.save('reports', { job_id: job.id, revision: rev, description: rev === 'A' ? 'Initial issue' : 'Revised issue', status: 'issued',
+      settings: Object.assign({}, job.report_settings), prepared_by: job.report_by_id, approved_by: me.id, approved_at: job.approved_at, issued_by: me.id, issued_at: U.nowISO() });
+    await S.putFile('reports', job.id + '.pdf', pdf); // kept on this device too, so it can be downloaded with no reception
+    job.archived_at = U.nowISO(); job.archived_by = me.id;
+    await S.save('jobs', job);
+    await L.send.queue(job, 'final', pdf);
+    L.router.refresh(); // redraw as Archived first: a redraw closes any open sheet, and this one should stay
+    const s = UI.sheet({ title: job.job_number + ' is finished', body: '<p class="muted" style="margin:0 0 16px">The final report is going into ' + U.esc(job.dropbox_folder) +
+      ' in place of the draft, and the project is now under Archived.</p><button class="btn btn-primary btn-block" data-dl>' + UI.icon.download + 'Download the final report</button>' });
+    s.el.querySelector('[data-dl]').onclick = () => { L.box.download(pdf, L.send.reportName(job, true)); s.close(); };
+    return false;
+  }
+
+  async function downloadFinal(job) {
+    const name = L.send.reportName(job, true);
+    let blob = await L.store.getFile('reports', job.id + '.pdf');
+    if (!blob && job.dropbox_folder) blob = await L.box.get(L.box.join(job.dropbox_folder, name)).catch(() => null);
+    if (!blob) { UI.toast('The final report isn’t on this device. Open Dropbox to get it.'); return; }
+    L.box.download(blob, name);
+  }
 
   L.screens.job = function (jobId, tab) {
     const S = L.store;
@@ -149,7 +213,7 @@
       tabLinks('tabs main-tabs') +
       // an archived project still opens as normal; this says so, with a way to bring it back to the Projects list
       (job.archived_at ? '<div class="arch-note">' + UI.icon.archive + '<span class="grow"><b>Archived</b> ' + U.esc(U.fmtDate(job.archived_at)) +
-        '. It’s kept, but not on your Projects list.</span>' + (S.canArchive() ? '<button type="button" class="btn btn-ghost btn-sm" data-restore>Restore</button>' : '') + '</div>' : '') +
+        (job.status === 'issued' ? '. The final report and photos are in its Dropbox folder.' : '. It’s kept, but not on your Projects list.') + '</span>' + (S.canArchive() ? '<button type="button" class="btn btn-ghost btn-sm" data-restore>' + (job.status === 'issued' ? 'Reopen' : 'Restore') + '</button>' : '') + '</div>' : '') +
       '<main class="page" id="tab"></main>' +
       (canEdit && (tab === 'photos' || tab === 'locations') ? '<a class="fab" href="#/job/' + job.id + '/camera">' + UI.icon.camera + '<span>Take photos</span></a>' : '');
 
@@ -167,9 +231,13 @@
     });
     L.view.addEventListener('click', async (e) => { // Restore, in the note above or on the Details tab
       if (!e.target.closest('[data-restore]')) return;
+      const finished = job.status === 'issued';
+      if (finished && !(await UI.confirm('Reopen ' + job.job_number + '?', 'It goes back to In review so you can make changes. The final report stays in Dropbox until you finish it again, which replaces it.', 'Reopen'))) return;
       job.archived_at = null; job.archived_by = null;
+      if (finished) job.status = 'in_review';
       await S.save('jobs', job);
-      UI.toast(job.job_number + ' is back on Projects');
+      if (finished && job.dropbox_folder) L.send.queue(job, 'setup').catch((err) => console.warn(err)); // so the other device sees it's open again
+      UI.toast(job.job_number + (finished ? ' reopened for review' : ' is back on Projects'));
       L.router.refresh();
     });
 
@@ -338,15 +406,21 @@
       '<label class="field"><span>Additional notes</span><textarea name="additional_notes" placeholder="e.g. Parked cars obstructing view of some areas."' + ro + '>' + U.esc(job.additional_notes || '') + '</textarea></label>' +
       '</div><div>' +
       '<div class="label-caps form-section">Site</div><div class="smap-mount"></div>' +
+      // where the job's files go: its own folder inside the Dropbox folder picked at setup
+      '<div class="label-caps form-section">Dropbox</div>' +
+      '<div class="box-here">' + UI.icon.folder + '<div class="grow">' + (job.dropbox_folder ? '<b>' + U.esc(L.box.base(job.dropbox_folder)) + '</b><small>' + U.esc(L.box.parent(job.dropbox_folder)) + '</small>'
+          : '<b>No folder chosen yet</b><small>Choose one before the project is sent to the office.</small>') +
+        (job.dropbox_folder ? '<small>' + L.screens.uploadText(job) + '</small>' : '') + '</div>' +
+        '<span class="box-here-acts">' + (job.dropbox_folder ? '<button type="button" class="btn btn-ghost btn-sm" data-box-open>Open</button>' : '') +
+        (S.canEditJob(job) ? '<button type="button" class="btn btn-ghost btn-sm" data-box-pick>' + (job.dropbox_folder ? 'Change' : 'Choose folder') + '</button>' : '') + '</span></div>' +
       '<div class="label-caps form-section">People</div>' +
       '<label class="field"><span>Inspected by</span>' + who('surveyor_id', job.surveyor_id) + '</label>' +
       '<label class="field"><span>Report by</span>' + who('report_by_id', job.report_by_id) + '</label>' +
-      '<label class="field"><span>Report sign-off (approver)</span>' + who('approver_id', job.approver_id, S.team().filter((m) => m.role === 'approver' || m.role === 'admin')) + '</label>' +
       '<div class="label-caps form-section">Survey</div>' +
       '<label class="field"><span>Pre- or post-construction</span><select name="report_kind"' + dis + '><option value="pre_construction"' + (job.report_kind !== 'post_construction' ? ' selected' : '') + '>Pre-construction</option><option value="post_construction"' + (job.report_kind === 'post_construction' ? ' selected' : '') + '>Post-construction</option></select></label>' +
       // tidy a finished project off the Projects list (nothing is deleted), or bring it back
       (S.canArchive() ? (job.archived_at
-        ? '<button type="button" class="btn btn-ghost btn-block" data-restore style="margin-top:18px">' + UI.icon.archive + 'Restore project</button>'
+        ? '<button type="button" class="btn btn-ghost btn-block" data-restore style="margin-top:18px">' + UI.icon.archive + (job.status === 'issued' ? 'Reopen project' : 'Restore project') + '</button>'
         : '<button type="button" class="btn btn-ghost btn-block" data-archive style="margin-top:18px">' + UI.icon.archive + 'Archive project</button>') : '') +
       (S.can('admin') ? '<button type="button" class="btn btn-danger btn-block" data-deljob style="margin-top:10px">' + UI.icon.trash + 'Delete project</button>' : '') +
       '</div></div></form>';
@@ -373,11 +447,26 @@
         Object.assign(job, d);
         job.title = [job.address, job.suburb].filter(Boolean).join(', ');
         await S.save('jobs', job);
-        U.$('.jhead-title').textContent = job.title || 'Untitled project';
-      }, 400);
+        const h = U.$('.jhead-title'); if (h) h.textContent = job.title || 'Untitled project';
+        // a job not yet surveyed: the other device gets the changes through Dropbox
+        if (job.status === 'draft' && job.dropbox_folder) L.send.queue(job, 'setup').catch((e) => console.warn(e));
+      }, 900);
     };
     form.addEventListener('input', save);
     form.addEventListener('change', save);
+    const boxOpen = el.querySelector('[data-box-open]');
+    if (boxOpen) boxOpen.onclick = () => L.box.browse(job.dropbox_folder);
+    const boxPick = el.querySelector('[data-box-pick]');
+    if (boxPick) boxPick.onclick = async () => {
+      const B = L.box;
+      const parent = await B.pick({ title: 'Where in Dropbox?', start: job.dropbox_parent, jobName: B.jobFolderName(job) });
+      if (!parent) return;
+      job.dropbox_parent = parent; job.dropbox_folder = B.join(parent, B.jobFolderName(job));
+      await S.save('jobs', job);
+      if (job.status === 'draft') await L.send.queue(job, 'setup');
+      UI.toast('Dropbox folder set');
+      L.router.refresh();
+    };
     const arch = form.querySelector('[data-archive]');
     if (arch) arch.onclick = async () => {
       if (!(await UI.confirm('Archive ' + job.job_number + '?', 'It moves to Archived projects and comes off your Projects list. Nothing is deleted, and you can restore it any time.', 'Archive'))) return;
@@ -416,7 +505,7 @@
       '<div class="label-caps form-section">Revisions</div>' +
       (reps.length ? '<div class="list">' + reps.map((r) => '<div class="list-item"><span class="grow"><span class="title">Rev ' + U.esc(r.revision) + ' · ' + U.esc(r.description) + '</span>' +
         '<div class="meta">' + U.esc(r.status) + (r.issued_at ? ' ' + U.fmtDate(r.issued_at) : '') + (r.issued_by && S.profile(r.issued_by) ? ' by ' + U.esc(S.profile(r.issued_by).full_name) : '') + '</div></span></div>').join('') + '</div>'
-        : '<p class="small muted" style="margin:0 2px">Nothing issued yet. Issuing creates Rev A.</p>') +
+        : '<p class="small muted" style="margin:0 2px">Nothing finished yet. Finish and archive makes Rev A.</p>') +
       '</div></div>';
 
     el.querySelectorAll('input[name="pp"]').forEach((r) => r.addEventListener('change', async () => { settings.per_page = Number(r.value); await S.save('jobs', job); UI.toast(r.value + ' photos per page'); }));

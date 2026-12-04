@@ -5,10 +5,10 @@
    one file when Lapis opens; the new version saves itself in the background and waits. The app then shows
    "New version ready" (tap to switch), or switches by itself the next time Lapis is opened.
    Only Lapis's own files are touched; anything from another site goes straight through. */
-const CACHE = 'lapis-app-v107';
+const CACHE = 'lapis-app-v109';
 const FILES = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
-  'js/util.js', 'js/db.js', 'js/images.js', 'js/demo-data.js', 'js/store.js', 'js/ui.js', 'js/plans.js', 'js/map.js', 'js/weather.js', 'js/side.js',
+  'js/util.js', 'js/db.js', 'js/images.js', 'js/demo-data.js', 'js/store.js', 'js/box.js', 'js/ui.js', 'js/plans.js', 'js/map.js', 'js/weather.js', 'js/pdf.js', 'js/send.js', 'js/side.js',
   'js/screens/signin.js', 'js/screens/jobs.js', 'js/screens/job.js', 'js/screens/camera.js', 'js/screens/photo.js',
   'js/screens/review.js', 'js/screens/choose.js', 'js/screens/report.js', 'js/screens/settings.js', 'js/router.js', 'js/app.js',
   'assets/fonts/Plain-Regular.woff2', 'assets/fonts/Plain-Medium.woff2',
@@ -22,6 +22,20 @@ const FILES = [
   'assets/art/tile-on-site.svg', 'assets/art/tile-sign-off.svg', 'assets/art/tile-photos.svg', 'assets/art/tile-issued.svg', 'assets/art/scene-dilap.svg',
 ];
 
+// Libraries Lapis loads from cdnjs (the PDF maker), kept in their own cache so the iPad can make the report with no reception.
+// The version is in each address, so a saved copy never goes stale; the cache survives app updates.
+const VENDOR_CACHE = 'lapis-vendor-1';
+const VENDOR = [
+  'https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js',
+  'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js',
+];
+async function getVendor() {
+  const c = await caches.open(VENDOR_CACHE);
+  for (const u of VENDOR) {
+    if (await c.match(u)) continue;
+    try { const res = await fetch(u, { mode: 'cors' }); if (res.ok) await c.put(u, res); } catch (e) { /* offline: saved the first time it's used online */ }
+  }
+}
 const busy = (res) => res.status === 429 || res.status >= 500;
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -35,7 +49,7 @@ async function getOne(c, f) {
 }
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then(async (c) => { for (const f of FILES) await getOne(c, f); }));
+  e.waitUntil(caches.open(CACHE).then(async (c) => { for (const f of FILES) await getOne(c, f); }).then(getVendor));
   // no skipWaiting here: an open Lapis keeps running the version it started with until the user taps "Refresh" (or reopens it)
 });
 
@@ -63,6 +77,10 @@ self.addEventListener('fetch', (e) => {
   const req = e.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
+  if (VENDOR.includes(req.url)) { // the PDF maker: the saved copy, or fetched and saved
+    e.respondWith(caches.open(VENDOR_CACHE).then(async (c) => (await c.match(req.url)) || fetch(req).then((res) => { if (res.ok) c.put(req.url, res.clone()); return res; })));
+    return;
+  }
   if (url.origin !== self.location.origin) return;
   e.respondWith((async () => {
     const c = await caches.open(CACHE);

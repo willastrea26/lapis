@@ -34,6 +34,7 @@
   }
   L.router.start();
   setTimeout(() => L.store.warmDemo(), 800);
+  setTimeout(() => { L.send.run(); }, 1500); // anything still waiting to go to Dropbox (the projects lists pull new jobs in themselves)
 
   // Installable app + works offline (needs https, or localhost while testing)
   const secure = location.protocol === 'https:' || ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);

@@ -44,6 +44,73 @@
     return { lat, lng, acc: null };
   }
 
+
+  // The other way: write where and when a photo was taken, and its comment, into the JPEG (EXIF), so the photos in Dropbox
+  // carry their own GPS position (Dropbox, Windows Photos and maps show it) and date. m = { lat, lng, time (ISO), text }.
+  // A photo that already has EXIF (from a camera or the library) is left exactly as it is: it already says where it was taken.
+  I.withExif = async (blob, m) => {
+    try {
+      const buf = new Uint8Array(await blob.arrayBuffer());
+      if (buf[0] !== 0xFF || buf[1] !== 0xD8) return blob; // not a JPEG
+      for (let o = 2; o + 8 < buf.length;) {
+        if (buf[o] !== 0xFF) break;
+        const mk = buf[o + 1];
+        if (mk === 0xE1 && buf[o + 4] === 0x45 && buf[o + 5] === 0x78 && buf[o + 6] === 0x69 && buf[o + 7] === 0x66) return blob; // has EXIF
+        if (mk < 0xE0 || mk > 0xEF) break; // past the header segments
+        o += 2 + ((buf[o + 2] << 8) | buf[o + 3]);
+      }
+      const tiff = exifTiff(m || {});
+      const len = 2 + 6 + (tiff ? tiff.length : 0);
+      if (!tiff || len > 65535) return blob;
+      const seg = new Uint8Array(len + 2);
+      seg.set([0xFF, 0xE1, len >> 8, len & 255, 0x45, 0x78, 0x69, 0x66, 0, 0]);
+      seg.set(tiff, 10);
+      return new Blob([buf.subarray(0, 2), seg, buf.subarray(2)], { type: 'image/jpeg' });
+    } catch (e) { return blob; }
+  };
+  const be16 = (n) => [(n >> 8) & 255, n & 255];
+  const be32 = (n) => [(n >>> 24) & 255, (n >> 16) & 255, (n >> 8) & 255, n & 255];
+  const ascii = (s) => Array.from(String(s).normalize('NFKD').replace(/[‘’]/g, "'").replace(/[“”]/g, '"')
+    .replace(/[–—]/g, '-').replace(/…/g, '...').replace(/[^\x20-\x7E\n]/g, ''), (c) => c.charCodeAt(0)).concat(0);
+  const rational = (num, den) => be32(num).concat(be32(den));
+  const dms = (v) => {
+    const a = Math.abs(v), d = Math.floor(a), mf = (a - d) * 60, mi = Math.floor(mf), s = Math.round((mf - mi) * 60 * 1000);
+    return rational(d, 1).concat(rational(mi, 1), rational(s, 1000));
+  };
+  const ifdSize = (es) => 2 + es.length * 12 + 4 + es.reduce((t, e) => t + (e.data.length > 4 ? e.data.length + (e.data.length & 1) : 0), 0);
+  function ifdBytes(es, start) { // big-endian TIFF directory; values over 4 bytes go just after it
+    let out = be16(es.length), extra = [], at = start + 2 + es.length * 12 + 4;
+    for (const e of es) {
+      out = out.concat(be16(e.tag), be16(e.type), be32(e.count));
+      if (e.data.length <= 4) out = out.concat(e.data, [0, 0, 0, 0].slice(e.data.length));
+      else { const d = e.data.length & 1 ? e.data.concat(0) : e.data; out = out.concat(be32(at)); extra = extra.concat(d); at += d.length; }
+    }
+    return out.concat([0, 0, 0, 0], extra);
+  }
+  function exifTiff(m) {
+    const gps = m.lat != null && m.lng != null && isFinite(m.lat) && isFinite(m.lng);
+    const t = m.time ? new Date(m.time) : null;
+    const when = t && !isNaN(t) ? t.getFullYear() + ':' + String(t.getMonth() + 1).padStart(2, '0') + ':' + String(t.getDate()).padStart(2, '0') + ' ' +
+      [t.getHours(), t.getMinutes(), t.getSeconds()].map((n) => String(n).padStart(2, '0')).join(':') : '';
+    const text = String(m.text || '').trim();
+    if (!gps && !when && !text) return null;
+    const exif = when ? [{ tag: 0x9003, type: 2, count: 20, data: ascii(when) }] : [];
+    const gpsE = gps ? [
+      { tag: 0x0000, type: 1, count: 4, data: [2, 3, 0, 0] },
+      { tag: 0x0001, type: 2, count: 2, data: ascii(m.lat < 0 ? 'S' : 'N') },
+      { tag: 0x0002, type: 5, count: 3, data: dms(m.lat) },
+      { tag: 0x0003, type: 2, count: 2, data: ascii(m.lng < 0 ? 'W' : 'E') },
+      { tag: 0x0004, type: 5, count: 3, data: dms(m.lng) },
+    ] : [];
+    const ifd0 = [];
+    if (text) { const d = ascii(text); ifd0.push({ tag: 0x010E, type: 2, count: d.length, data: d }); }
+    if (exif.length) ifd0.push({ tag: 0x8769, type: 4, count: 1, data: [0, 0, 0, 0] });
+    if (gpsE.length) ifd0.push({ tag: 0x8825, type: 4, count: 1, data: [0, 0, 0, 0] });
+    const exifAt = 8 + ifdSize(ifd0), gpsAt = exifAt + (exif.length ? ifdSize(exif) : 0);
+    ifd0.forEach((e) => { if (e.tag === 0x8769) e.data = be32(exifAt); if (e.tag === 0x8825) e.data = be32(gpsAt); });
+    const bytes = [0x4D, 0x4D, 0, 42, 0, 0, 0, 8].concat(ifdBytes(ifd0, 8), exif.length ? ifdBytes(exif, exifAt) : [], gpsE.length ? ifdBytes(gpsE, gpsAt) : []);
+    return new Uint8Array(bytes);
+  }
   // Resize to fit maxSide; returns { blob, width, height } (width/height of the source)
   I.resize = async (blob, maxSide, quality) => {
     const img = await I.loadImage(blob);

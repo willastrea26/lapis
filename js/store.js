@@ -25,7 +25,7 @@
 
   S.resetDemo = async function () {
     urls.forEach((u) => URL.revokeObjectURL(u)); urls.clear();
-    await DB.clearAll(); await seed(); await load(); S.session = null;
+    await DB.clearAll(); if (L.box) L.box.forget(); await seed(); await load(); S.session = null;
   };
 
   // ---------- rows ----------
@@ -41,6 +41,17 @@
     if (i >= 0) arr[i] = row; else arr.push(row);
     await DB.put(t, row);
     if (t === 'photos' || t === 'locations') touchJob(row.job_id);
+    return row;
+  };
+  // save without counting it as an edit (upload progress, rows brought in from Dropbox keep their own times)
+  S.saveQuiet = async function (t, row) {
+    if (!row.id) row.id = U.uuid();
+    if (!row.created_at) row.created_at = U.nowISO();
+    if (!row.updated_at) row.updated_at = row.created_at;
+    const arr = S.data[t];
+    const i = arr.findIndex((r) => r.id === row.id);
+    if (i >= 0) arr[i] = row; else arr.push(row);
+    await DB.put(t, row);
     return row;
   };
   S.remove = async function (t, id) {
@@ -89,7 +100,7 @@
   // projects in use (archived ones are kept, but only listed under Archived)
   S.jobs = () => S.all('jobs').filter((j) => !j.archived_at).sort((a, b) => String(b.updated_at).localeCompare(String(a.updated_at)));
   S.archivedJobs = () => S.all('jobs').filter((j) => j.archived_at).sort((a, b) => String(b.archived_at).localeCompare(String(a.archived_at)));
-  S.canArchive = () => S.can('approve'); // approvers and admins tidy finished projects away (and bring them back)
+  S.canArchive = () => S.can('edit'); // the person who reviews the report finishes and archives it (and can reopen it)
   S.locations = (jobId) => S.all('locations').filter((l) => l.job_id === jobId).sort(U.byOrder);
   S.photos = (jobId) => S.all('photos').filter((p) => p.job_id === jobId).sort((a, b) => String(a.taken_at).localeCompare(String(b.taken_at)));
   S.reportOrder = (jobId) => {
@@ -120,6 +131,7 @@
     await DB.put('files', blob, k);
     if (urls.has(k)) { URL.revokeObjectURL(urls.get(k)); urls.delete(k); }
   };
+  S.getFile = async (bucket, path) => (path ? (await DB.get('files', fkey(bucket, path))) || null : null);
   S.fileUrl = async function (bucket, path) {
     if (!path) return null;
     const k = fkey(bucket, path);

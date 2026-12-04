@@ -22,7 +22,7 @@
         '<button class="icon-btn" data-go="' + (next ? next.id : '') + '"' + (next ? '' : ' disabled') + ' aria-label="Next photo">' + UI.icon.right + '</button>',
     }) +
       '<main class="page">' +
-        (job.status === 'issued' && S.can('edit') ? '<div class="notice" style="margin-bottom:12px">' + UI.icon.info + '<div>This report has been issued. Start a revision on the project to make changes.</div></div>' : '') +
+        (job.status === 'issued' && S.can('edit') ? '<div class="notice" style="margin-bottom:12px">' + UI.icon.info + '<div>This project is finished and archived. Reopen it (Details tab) to make changes.</div></div>' : '') +
         '<div class="split"><div class="split-media">' +
         '<div class="photo-frame"><img data-photo-src="' + photo.id + '" data-variant="original" alt="Photo ' + (idx + 1) + '"></div>' +
         '<div class="photo-meta"><span>' + UI.icon.clock + U.fmtDateTime(photo.taken_at) + '</span>' +

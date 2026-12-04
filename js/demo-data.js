@@ -230,6 +230,9 @@
       ['Lounge', 'plaster', 'Hairline cracking to ceiling, approx. 300 mm long.', null, 'Minor'],
     ], { lat: -33.92050, lng: 151.25550 });
 
+    // finished: archived, its final report and photos in Dropbox (the demo has no Dropbox folder for it)
+    issued.archived_at = new Date(Date.now() - 12 * 86400000).toISOString(); issued.archived_by = people.sam.id;
+
     out.reports.push(stamp({
       id: U.uuid(), job_id: issued.id, revision: 'A', description: 'Initial issue', status: 'issued', settings: { per_page: 4 },
       prepared_by: people.alex.id, approved_by: people.sam.id, approved_at: new Date(Date.now() - 12 * 86400000).toISOString(),

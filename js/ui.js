@@ -51,6 +51,10 @@
     shrink: ic(p('M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5')),
     car: ic(p('M5 17.5V20M19 17.5V20M3.5 17.5h17v-5l-2.2-5.5H5.7L3.5 12.5zM3.5 12.5h17') + '<circle cx="7.5" cy="15" r=".9"/><circle cx="16.5" cy="15" r=".9"/>'),
     shape: ic(p('M6 7.5l7-3 6 5.5-2.5 8.5H7.5z') + '<circle cx="6" cy="7.5" r="1.6"/><circle cx="13" cy="4.5" r="1.6"/><circle cx="19" cy="10" r="1.6"/><circle cx="16.5" cy="18.5" r="1.6"/><circle cx="7.5" cy="18.5" r="1.6"/>'),
+    folder: ic(p('M3 6.5A1.5 1.5 0 0 1 4.5 5H9l2 2.5h8.5A1.5 1.5 0 0 1 21 9v9.5a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5z')),
+    cloud: ic(p('M7 18.5h10.5a4 4 0 0 0 .4-7.98A5.5 5.5 0 0 0 7.3 9.2 4.7 4.7 0 0 0 7 18.5z')),
+    upload: ic(p('M12 16V4M7 9l5-5 5 5M4 15v5h16v-5')),
+    download: ic(p('M12 4v12M7 11l5 5 5-5M4 15v5h16v-5')),
     cog: ic('<circle cx="12" cy="12" r="3"/>' + p('M12 2.8v2.6M12 18.6v2.6M2.8 12h2.6M18.6 12h2.6M5.5 5.5l1.8 1.8M16.7 16.7l1.8 1.8M5.5 18.5l1.8-1.8M16.7 7.3l1.8-1.8') + '<circle cx="12" cy="12" r="6.6"/>'),
   };
   // the Lapis lockup: the real Lapis logo, a hairline, then "by" and the real Astrea logo (stacked: Astrea centred underneath)
@@ -70,7 +74,7 @@
 
   // ---------- small pieces ----------
   // ---------- field or office: the device decides how Lapis works ----------
-  // Field (iPad and phone): your jobs, the camera, comments, Send to office, and a quick add for an unplanned job.
+  // Field (iPad and phone): your jobs, the camera, comments, Send to office, and New project for a job set up on site.
   // Office (computer): set up jobs, review, make and issue reports. Settings can override it on this device ("lapis.mode").
   UI.touchDevice = () => {
     const mm = (q) => !!(window.matchMedia && window.matchMedia(q).matches);
@@ -84,7 +88,7 @@
   UI.directions = (j) => 'https://maps.apple.com/?daddr=' + encodeURIComponent(j.latitude != null && j.longitude != null ? j.latitude + ',' + j.longitude : [j.address, j.suburb, j.state, j.postcode].filter(Boolean).join(', '));
   UI.setMode = (s) => { try { if (s === 'auto') localStorage.removeItem('lapis.mode'); else localStorage.setItem('lapis.mode', s); } catch (e) { /* not remembered */ } document.body.dataset.mode = UI.mode(); };
 
-  const STATUS = { draft: 'Ready for site', on_site: 'On site', field_done: 'Field complete', in_review: 'In review', approved: 'Approved', issued: 'Issued', archived: 'Archived' };
+  const STATUS = { draft: 'Ready for site', on_site: 'On site', field_done: 'Sent to office', in_review: 'In review', approved: 'In review', issued: 'Archived', archived: 'Archived' };
   UI.statusLabel = (s) => STATUS[s] || s;
   UI.badge = (s) => '<span class="badge badge-' + U.esc(s) + '">' + U.esc(UI.statusLabel(s)) + '</span>';
   // where a project lives: archived ones sit under Archived projects, so their breadcrumbs and back arrows lead there

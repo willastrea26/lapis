@@ -31,16 +31,24 @@
           [['auto', 'Automatic (' + (UI.touchDevice() ? 'Field' : 'Office') + ' on this device)'], ['field', 'Field: my jobs, camera, Send to office'], ['office', 'Office: set up jobs, review and reports']]
             .map((o) => '<option value="' + o[0] + '"' + (UI.modeSetting() === o[0] ? ' selected' : '') + '>' + o[1] + '</option>').join('') + '</select></label>' +
           '<p class="small muted" style="margin:8px 0 0">Field is for the iPad on site. Office is for setting up jobs, reviewing and making reports on a computer.</p></div>' +
+        // where projects go: each one's folder, the draft and final reports and the photos
+        '<div class="label-caps form-section">Dropbox</div>' +
+        '<div class="card box-card"><div class="box-here">' + UI.icon.cloud + '<div class="grow"><b>' + U.esc(L.box.service.label) + '</b>' +
+            '<small>' + (L.box.service.real ? 'Connected' : 'Stands in for Astrea’s Dropbox until Lapis is connected to it. Everything works the same, but stays on this device.') + '</small>' +
+            '<small data-outbox></small></div>' +
+          '<span class="box-here-acts"><button type="button" class="btn btn-ghost btn-sm" data-box-browse>Open</button></span></div></div>' +
         '<div class="label-caps form-section">Demo</div>' +
-        '<div class="notice">' + UI.icon.info + '<div>This is the demo. Data stays on this device until Supabase is connected. Switch person to see what each role can do.</div></div>' +
-        '<div class="list" style="margin-top:12px">' +
-          '<button class="list-item" data-switch>' + UI.icon.logout + '<span class="grow"><span class="title">Switch person / sign out</span></span></button>' +
-          '<button class="list-item" data-reset>' + UI.icon.refresh + '<span class="grow"><span class="title">Reset demo data</span><div class="meta">Back to the three sample projects</div></span></button>' +
+        '<div class="list">' +
+          '<button class="list-item" data-switch>' + UI.icon.logout + '<span class="grow"><span class="title">Switch person</span><div class="meta">Someone else using this device</div></span></button>' +
+          '<button class="list-item" data-reset>' + UI.icon.refresh + '<span class="grow"><span class="title">Reset demo data</span><div class="meta">Back to the sample projects, and an empty pretend Dropbox</div></span></button>' +
         '</div>' +
         '<p class="small muted" style="text-align:center;margin-top:26px">Lapis demo · by Astrea</p>' +
       '</main>';
     U.$('[data-mode]').onchange = (e) => { UI.setMode(e.target.value); UI.toast(UI.field() ? 'Field mode on this device' : 'Office mode on this device'); if (L.side) L.side.render(); };
     U.$('[data-switch]').onclick = async () => { await S.signOut(); location.hash = '#/signin'; };
+    U.$('[data-box-browse]').onclick = () => L.box.browse('/');
+    // files still waiting to go up (no signal yet)
+    L.send.pending().then((n) => { const el = U.$('[data-outbox]'); if (el && n) el.textContent = U.plural(n, 'file') + ' waiting to go up' + (L.box.online() ? '' : ' when there’s signal') + '.'; });
     U.$('[data-reset]').onclick = async () => {
       if (!(await UI.confirm('Reset the demo?', 'All demo projects, photos and changes on this device go back to the start.', 'Reset', true))) return;
       await S.resetDemo(); UI.toast('Demo reset'); location.hash = '#/signin';
@@ -62,7 +70,7 @@
       '<div class="card"><div class="sig-current small muted">No signature yet.</div>' +
         '<canvas class="sig-pad" width="1000" height="340" style="margin-top:10px"></canvas>' +
         '<div class="row" style="margin-top:10px"><button class="btn btn-ghost btn-sm" data-clear>Clear</button><span class="spacer"></span><button class="btn btn-primary btn-sm" data-savesig>' + UI.icon.pen + 'Save signature</button></div>' +
-        '<p class="small muted" style="margin:10px 0 0">Sign with your finger or mouse. Approvers’ signatures print on document control and authenticity once a report is approved.</p></div>' +
+        '<p class="small muted" style="margin:10px 0 0">Sign with your finger or mouse. Your signature prints on document control and authenticity on the reports you finish.</p></div>' +
       '</main>';
 
     const form = U.$('#pf'); let t = null;
@@ -110,8 +118,8 @@
           '<div class="label-caps form-section">What each role can do</div>' +
           '<div class="list">' +
             '<div class="list-item"><span class="grow"><span class="title">Admin</span><div class="meta">Everything, plus the team, report wording and comment library</div></span></div>' +
-            '<div class="list-item"><span class="grow"><span class="title">Approver</span><div class="meta">Everything a surveyor can, plus approve, sign and issue reports</div></span></div>' +
-            '<div class="list-item"><span class="grow"><span class="title">Surveyor</span><div class="meta">Create projects, take photos, write comments, prepare reports</div></span></div>' +
+            '<div class="list-item"><span class="grow"><span class="title">Approver</span><div class="meta">The same as a surveyor. Whoever finishes a report signs it</div></span></div>' +
+            '<div class="list-item"><span class="grow"><span class="title">Surveyor</span><div class="meta">Set up projects, take photos, comment, review, and finish and archive reports</div></span></div>' +
             '<div class="list-item"><span class="grow"><span class="title">Viewer</span><div class="meta">Read only</div></span></div></div>' +
         '</main>';
     };
@@ -127,7 +135,7 @@
         title: 'Invite someone',
         body: '<form><label class="field"><span>Name</span><input name="name" required></label><label class="field"><span>Work email</span><input name="email" type="email" placeholder="name@astrea.com.au" required></label>' +
           '<label class="field"><span>Role</span><select name="role"><option>surveyor</option><option>approver</option><option>viewer</option><option>admin</option></select></label>' +
-          '<button class="btn btn-primary btn-block">' + UI.icon.send + 'Send invite</button><p class="small muted">Demo: they’re added straight away. With Supabase they get an email and sign in with a code.</p></form>',
+          '<button class="btn btn-primary btn-block">' + UI.icon.send + 'Send invite</button><p class="small muted">They’re added straight away. On their own device they pick their name when they open Lapis.</p></form>',
       });
       const f = s.el.querySelector('form');
       f.onsubmit = async (ev) => {

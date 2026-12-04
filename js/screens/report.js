@@ -7,11 +7,10 @@
   const BAND = '<svg class="rp-band" viewBox="0 0 794 170" preserveAspectRatio="none" aria-hidden="true"><polygon points="0,0 794,0 794,152 0,94" fill="#1F68DB"/><polygon points="0,0 794,0 794,144 0,86" fill="#1D2741"/></svg>';
   const BRAND = '<div class="rp-brand"><img src="assets/brand/astrea-logo-white.png" alt="Astrea"><div class="slogan">Consult.<br>Manage.<br>Deliver.</div></div>';
 
-  L.screens.reportPreview = async function (jobId) {
+  async function build(jobId) {
     const S = L.store;
     const job = S.get('jobs', jobId);
-    if (!job) { location.replace('#/jobs'); return; }
-    document.body.dataset.screen = 'report';
+    if (!job) return null;
     const org = S.org();
     const tpl = S.template(job);
     const B = Object.assign({}, L.demo.BLOCKS, (tpl && tpl.blocks) || {});
@@ -185,34 +184,48 @@
     // section numbers in headings ("1.3 Site Particulars") get their own colour
     for (let i = 0; i < pages.length; i++) pages[i] = pages[i].replace(/(<h2 class="rp-h[^"]*"[^>]*>)(\d+(?:\.\d+)*)\s+/g, '$1<span class="no">$2</span>');
 
-    // ---- screen ----
-    L.view.innerHTML =
-      '<div class="report-bar"><button class="icon-btn" data-back="#/job/' + jobId + (S.canEditJob(job) ? '/report/photos' : '/report') + '" aria-label="Back">' + UI.icon.back + '</button>' +
-        '<div class="grow"><div class="t1">' + esc(job.job_number) + ' report</div><div class="small muted">' + pages.length + ' pages · ' + photos.length + ' photos' + (signedOff ? '' : ' · draft until approved') + '</div></div>' +
-        (S.canEditJob(job) ? '<select class="input" data-pp style="width:auto;min-height:40px" aria-label="Photos per page">' + [2, 4, 6].map((n) => '<option value="' + n + '"' + (n === perPage ? ' selected' : '') + '>' + n + ' per page</option>').join('') + '</select>' : '') +
-        '<button class="btn btn-primary btn-sm" data-print>' + UI.icon.print + 'Print / save PDF</button></div>' +
-      '<div class="pages">' + pages.join('') + '</div>';
-
-    const fit = () => { const z = Math.min(1, (window.innerWidth - 24) / 794); U.$('.pages').style.zoom = z; };
-    fit(); window.addEventListener('resize', fit);
-    const ready = (async () => {
-      const siteImg = U.$('img[data-site-plan]');
+    // Fill in what isn't known until the pages are on a page: photos, the aerial site plan, the weather, the floor plans.
+    // root is wherever the pages were put (the preview screen, or off screen while a PDF is made).
+    const load = async (root) => {
+      const siteImg = root.querySelector('img[data-site-plan]');
       const site = siteImg ? L.siteMap.image(job, 626, 560, sitePins).catch(() => null).then((src) => new Promise((done) => {
         const box = siteImg.parentElement;
         if (!src) { box.querySelector('span').textContent = 'The aerial image needs an internet connection. Open the report again once you’re back online.'; done(); return; }
         siteImg.onload = siteImg.onerror = () => { box.classList.add('loaded'); done(); };
         siteImg.src = src;
       })) : null;
-      const wxCell = U.$('[data-weather]');
+      const wxCell = root.querySelector('[data-weather]');
       const wx = wxCell ? (wxPos ? L.weather.atSite(wxPos[0], wxPos[1], shot[0], shot[shot.length - 1]).catch(() => null) : Promise.resolve(null)).then((w) => {
         wxCell.textContent = w ? w.text + ' Source: Open-Meteo weather records.'
           : navigator.onLine === false ? 'Needs an internet connection. Open the report again once you’re back online.' : 'No weather record for this site and date.';
       }) : null;
-      await UI.hydrate(U.$('.pages'));
+      await UI.hydrate(root);
       await site;
       await wx;
-      for (const img of U.$$('img[data-plan]')) { const f = S.get('floor_plans', img.getAttribute('data-plan')); const u = await S.fileUrl('floor-plans', f.image_path); if (u) img.src = u; }
-    })();
+      for (const img of root.querySelectorAll('img[data-plan]')) { const f = S.get('floor_plans', img.getAttribute('data-plan')); const u = await S.fileUrl('floor-plans', f.image_path); if (u) img.src = u; }
+    };
+    return { job, pages, photos, perPage, signedOff, load };
+  }
+
+  L.report = { build };
+
+  L.screens.reportPreview = async function (jobId) {
+    const S = L.store;
+    const job = S.get('jobs', jobId);
+    if (!job) { location.replace('#/jobs'); return; }
+    document.body.dataset.screen = 'report';
+    const r = await build(jobId);
+    const esc = U.esc;
+    L.view.innerHTML =
+      '<div class="report-bar"><button class="icon-btn" data-back="#/job/' + jobId + (S.canEditJob(job) ? '/report/photos' : '/report') + '" aria-label="Back">' + UI.icon.back + '</button>' +
+        '<div class="grow"><div class="t1">' + esc(job.job_number) + ' report</div><div class="small muted">' + r.pages.length + ' pages · ' + r.photos.length + ' photos' + (r.signedOff ? '' : ' · draft until it’s finished') + '</div></div>' +
+        (S.canEditJob(job) ? '<select class="input" data-pp style="width:auto;min-height:40px" aria-label="Photos per page">' + [2, 4, 6].map((n) => '<option value="' + n + '"' + (n === r.perPage ? ' selected' : '') + '>' + n + ' per page</option>').join('') + '</select>' : '') +
+        '<button class="btn btn-primary btn-sm" data-print>' + UI.icon.print + 'Print / save PDF</button></div>' +
+      '<div class="pages">' + r.pages.join('') + '</div>';
+
+    const fit = () => { const z = Math.min(1, (window.innerWidth - 24) / 794); U.$('.pages').style.zoom = z; };
+    fit(); window.addEventListener('resize', fit);
+    const ready = r.load(U.$('.pages'));
     U.$('[data-print]').onclick = async () => { UI.toast('Preparing pages…'); await ready; await U.sleep(250); window.print(); };
     if (U.$('[data-pp]')) U.$('[data-pp]').onchange = async (e) => {
       job.report_settings = Object.assign({}, job.report_settings, { per_page: Number(e.target.value) });

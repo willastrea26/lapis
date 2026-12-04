@@ -45,8 +45,8 @@
     // the main actions sit at the right end of the top bar: what's waiting for you (with how many), then New project
     const jobs = S.jobs();
     const acts = [];
-    const inReview = S.can('approve') ? jobs.filter((j) => j.status === 'in_review') : [];
-    if (inReview.length) acts.push(['Review report', '#/job/' + inReview[0].id + '/report/preview', 'doc', inReview.length]);
+    const inReview = S.can('edit') ? jobs.filter((j) => ['field_done', 'in_review', 'approved'].includes(j.status)) : []; // sent from site, or being reviewed
+    if (inReview.length) acts.push(['Review', '#/job/' + inReview[0].id, 'doc', inReview.length]);
     const toComment = S.can('edit') ? jobs.filter((j) => j.status === 'on_site' && S.stats(j.id).todo > 0) : [];
     if (toComment.length) acts.push(['Comment photos', '#/job/' + toComment[0].id + '/review', 'review', toComment.reduce((n, j) => n + S.stats(j.id).todo, 0)]);
     if (bar) {

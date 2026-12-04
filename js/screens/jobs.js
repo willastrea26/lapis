@@ -3,7 +3,8 @@
   'use strict';
   const U = L.U, UI = L.UI;
 
-  const FILTERS = [['all', 'All'], ['mine', 'Mine'], ['on_site', 'On site'], ['field_done', 'From site'], ['in_review', 'In review'], ['issued', 'Issued']];
+  // finished projects are archived, so they're under Archived projects rather than a tab here
+  const FILTERS = [['all', 'All'], ['mine', 'Mine'], ['on_site', 'On site'], ['field_done', 'Sent to office'], ['in_review', 'In review']];
 
   const KIND = (j) => (j.report_kind === 'post_construction' ? 'Post-construction' : 'Pre-construction');
   // desktop: faint blue survey contours behind the cards, in three layers that take turns to brighten (styled by .bg-contours)
@@ -12,14 +13,11 @@
   // what needs the signed-in person right now, most important first
   function needsFor(S, all) {
     const out = [];
-    // back from site (sent from the iPad): a quick-added job needs its setup finished first, the rest are ready for their report
+    // sent from the iPad: the draft report and photos are in Dropbox, ready to be checked; then the ones being reviewed
     if (S.can('edit')) {
       all.filter((j) => j.needs_setup).forEach((j) => out.push({ j, tone: 'amber', what: 'Added on site. Finish the setup.', act: 'Finish setup', href: '#/job/' + j.id + '/details' }));
-      all.filter((j) => j.status === 'field_done' && !j.needs_setup).forEach((j) => out.push({ j, tone: 'green', what: 'Back from site. Ready for its report.', act: 'Make report', href: '#/job/' + j.id + '/report/photos' }));
-    }
-    if (S.can('approve')) {
-      all.filter((j) => j.status === 'in_review').forEach((j) => out.push({ j, tone: 'amber', what: 'Sent for review. Waiting for your sign-off.', act: 'Review report', href: '#/job/' + j.id }));
-      all.filter((j) => j.status === 'approved').forEach((j) => out.push({ j, tone: 'green', what: 'Approved and ready to issue.', act: 'Issue report', href: '#/job/' + j.id + '/report' }));
+      all.filter((j) => j.status === 'field_done' && !j.needs_setup).forEach((j) => out.push({ j, tone: 'green', what: 'Sent from site. The draft report is ready to check.', act: 'Review', href: '#/job/' + j.id }));
+      all.filter((j) => ['in_review', 'approved'].includes(j.status)).forEach((j) => out.push({ j, tone: 'amber', what: 'In review. Finish and archive it when it’s right.', act: 'Open', href: '#/job/' + j.id }));
     }
     all.filter((j) => S.canEditJob(j) && ['draft', 'on_site'].includes(j.status)).forEach((j) => {
       const t = S.stats(j.id).todo;
@@ -54,12 +52,14 @@
     const me = S.me();
     const first = String((me && me.full_name) || '').trim().split(/\s+/)[0]; // "Needs you, Sam"
     let filter = sessionStorage.getItem('lapis.jobsFilter') || 'all';
+    if (!FILTERS.some((f) => f[0] === filter)) filter = 'all';
     let q = '';
     const all = S.jobs();
     const mine = (j) => [j.surveyor_id, j.report_by_id, j.approver_id].includes(me.id);
     const count = (list) => all.filter((j) => list.includes(j.status)).length;
     const month = U.todayISO().slice(0, 7);
-    const issuedMonth = S.all('reports').filter((r) => r.status === 'issued' && String(r.issued_at || '').slice(0, 7) === month).length;
+    const archived = S.archivedJobs();
+    const finishedMonth = archived.filter((j) => j.status === 'issued' && String(j.archived_at || '').slice(0, 7) === month).length;
     const todoJob = all.filter((j) => S.canEditJob(j) && S.stats(j.id).todo).sort((a, b) => S.stats(b.id).todo - S.stats(a.id).todo)[0];
     const todo = all.filter((j) => j.status !== 'issued').reduce((n, j) => n + S.stats(j.id).todo, 0);
     const today = new Date().toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long' });
@@ -69,16 +69,16 @@
     // each number: colour, count, label, what a click does, a line under it (desktop), and whether it's waiting on you (tinted on desktop)
     const onSite = all.filter((j) => ['draft', 'on_site'].includes(j.status));
     const taken = onSite.reduce((n, j) => n + S.stats(j.id).total, 0);
-    const waiting = count(['in_review', 'approved']);
+    const sentIn = count(['field_done']), reviewing = count(['in_review', 'approved']);
     const todoJobs = all.filter((j) => j.status !== 'issued' && S.stats(j.id).todo).length;
     const tally = [
       ['blue', onSite.length, 'On site', 'data-f="on_site"', onSite.length ? U.plural(taken, 'photo') + ' taken so far' : 'No projects on site', false],
-      ['amber', waiting, 'Awaiting sign-off', 'data-f="in_review"', !waiting ? 'Nothing waiting' : S.can('approve') ? 'Waiting for you' : 'With the approver', !!waiting && S.can('approve')],
+      ['amber', sentIn, 'Sent to office', 'data-f="field_done"', sentIn ? 'Ready to review' : reviewing ? U.plural(reviewing, 'project') + ' in review' : 'Nothing waiting', !!sentIn && S.can('edit')],
       ['green', todo, 'Photos to comment', todoJob ? 'data-go="#/job/' + todoJob.id + '/review"' : 'data-f="on_site"', todo ? 'Across ' + U.plural(todoJobs, 'project') : 'All caught up', !!todo && !!todoJob],
-      ['navy', count(['issued']), issuedMonth ? 'Issued · ' + issuedMonth + ' this month' : 'Issued', 'data-f="issued"', 'Reports sent to clients', false],
+      ['navy', archived.length, finishedMonth ? 'Archived · ' + finishedMonth + ' this month' : 'Archived', 'data-go="#/jobs/archived"', 'Finished reports', false],
     ];
-    const counts = { all: all.length, mine: all.filter(mine).length, on_site: count(['on_site']), field_done: count(['field_done']), in_review: count(['in_review']), issued: count(['issued']) };
-    const nArch = S.archivedJobs().length;
+    const counts = { all: all.length, mine: all.filter(mine).length, on_site: count(['on_site']), field_done: sentIn, in_review: reviewing };
+    const nArch = archived.length;
 
     L.view.innerHTML = CONTOURS +
       '<header class="mhead"><div class="mhead-bar">' + UI.brand({ cls: 'mhead-brand' }) +
@@ -116,7 +116,7 @@
     const render = (animate) => {
       const jobs = all.filter((j) => {
         if (filter === 'mine' && !mine(j)) return false;
-        if (['on_site', 'field_done', 'in_review', 'issued'].includes(filter) && j.status !== filter) return false;
+        if (['on_site', 'field_done', 'in_review'].includes(filter) && (j.status === 'approved' ? 'in_review' : j.status) !== filter) return false;
         if (q) {
           const hay = [j.job_number, j.title, j.address, j.suburb, j.client_name].join(' ').toLowerCase();
           if (!hay.includes(q)) return false;
@@ -136,6 +136,7 @@
     render(true);
     U.$$('.tally-item').forEach((x) => x.classList.toggle('on', x.getAttribute('data-f') === filter && filter !== 'all'));
     UI.countUp(L.view);
+    pullThenRedraw('jobs');
     UI.hydrate(U.$('.needs') || document.createElement('div'));
 
     U.$('.ftabs').addEventListener('click', (e) => { const x = e.target.closest('[data-f]'); if (x) setFilter(x.getAttribute('data-f')); });
@@ -164,7 +165,7 @@
     L.view.innerHTML = CONTOURS + UI.topbar({ title: 'Archived projects', sub: U.plural(list.length, 'project'), back: '#/jobs', path: [['Projects', '#/jobs']] }) +
       '<main class="page dash">' +
         // with nothing archived yet, the card holds just the empty state (no intro, search or column heads)
-        '<section class="jobs-card arch-card">' + (list.length ? '<div class="filters"><p class="arch-intro">Finished projects, kept off your Projects list. Open one to restore it.</p>' +
+        '<section class="jobs-card arch-card">' + (list.length ? '<div class="filters"><p class="arch-intro">Finished projects. Their final reports and photos are in Dropbox. Open one to download its report or reopen it.</p>' +
           '<div class="search keep">' + UI.icon.search + '<input type="search" placeholder="Search archived projects" aria-label="Search archived projects by number, address or client"></div></div>' : '') +
           '<div class="jt">' + (list.length ? '<div class="jt-head"><span></span><span>Site</span><span>Status</span><span>Photos commented</span><span>Team</span><span>Archived</span><span></span></div>' : '') +
           '<div class="jt-body"></div></div></section>' +
@@ -174,7 +175,7 @@
       const jobs = list.filter((j) => !q || [j.job_number, j.title, j.address, j.suburb, j.client_name].join(' ').toLowerCase().includes(q));
       body.innerHTML = jobs.length ? jobs.map((j, i) => jobRow(S, j, i, animate, true)).join('')
         : list.length ? UI.empty('art:pipes-a', 'No archived projects match', 'Try a different search.')
-          : UI.empty('art:pipes-a', 'No archived projects', 'Finished projects you archive are kept here, off your Projects list. Archive one from its Details tab.');
+          : UI.empty('art:pipes-a', 'No archived projects', 'Projects come here when you finish and archive them. Their final report and photos stay in Dropbox.');
       UI.hydrate(body);
     };
     render(true);
@@ -196,12 +197,9 @@
     if (!S.can('edit')) { location.replace('#/jobs'); return; }
     const team = S.team();
     const opt = (list, sel) => list.map((m) => '<option value="' + m.user_id + '"' + (m.user_id === sel ? ' selected' : '') + '>' + U.esc(m.profile.full_name) + '</option>').join('');
-    const approvers = team.filter((m) => m.role === 'approver' || m.role === 'admin');
     const me = S.me();
-    // default sign-off: an approver other than me, then anyone who can approve (a one-person team signs off their own)
-    const defApprover = (approvers.find((m) => m.role === 'approver' && m.user_id !== me.id) || approvers.find((m) => m.user_id !== me.id) || approvers[0] || {}).user_id;
-    // five steps, like a new project in SiteCam; the progress is a survey laser fired from the instrument to each step's target
-    const STEPS = [['job', 'Project'], ['site', 'Site'], ['plans', 'Plans'], ['locations', 'Locations'], ['team', 'Team']];
+    // five steps (on the iPad too); the progress is a survey laser fired from the instrument to each step's target
+    const STEPS = [['job', 'Project'], ['site', 'Site'], ['plans', 'Plans'], ['locations', 'Locations'], ['dropbox', 'Dropbox']];
     const step = (body) => '<fieldset class="wiz-step" hidden>' + body + '</fieldset>';
     document.body.dataset.screen = 'newjob'; // desktop: the light blue page with moving contours, the steps and form on a white card
     L.view.innerHTML = CONTOURS + UI.topbar({ title: 'New project', back: '#/jobs', path: [['Projects', '#/jobs']] }) +
@@ -229,8 +227,9 @@
             '<p class="small muted wiz-hint">Each page of a PDF becomes its own plan. On site, tap the plan to pin where each photo was taken.</p>') +
           step('<label class="field"><span>Starting locations</span><select name="template">' + Object.keys(TEMPLATES).map((k) => '<option value="' + k + '">' + TEMPLATES[k].label + '</option>').join('') + '</select></label>' +
             '<div class="wiz-locs"></div>') +
-          step('<div class="two"><label class="field"><span>Inspected by</span><select name="surveyor_id">' + opt(team.filter((m) => m.role !== 'viewer'), me.id) + '</select></label>' +
-            '<label class="field"><span>Report sign-off</span><select name="approver_id">' + opt(approvers, defApprover) + '</select></label></div>') +
+          step('<label class="field"><span>Inspected by</span><select name="surveyor_id">' + opt(team.filter((m) => m.role !== 'viewer'), me.id) + '</select></label>' +
+            '<div class="field"><span>Dropbox folder</span><div class="box-here" data-box-here></div></div>' +
+            '<p class="small muted wiz-hint">The project gets its own folder in here, named by its number and address. The draft report and photos go in it when it’s sent to the office, and the final report when it’s finished.</p>') +
           '<div class="wiz-actions"><button type="button" class="btn btn-ghost" data-prev>Cancel</button><button class="btn btn-primary" data-next>Next</button></div>' +
         '</form></div></main>';
 
@@ -246,6 +245,21 @@
     const prev = U.$('[data-prev]', f), next = U.$('[data-next]', f), last = STEPS.length - 1;
     let at = 0;
     let files = []; // site plans chosen on the Plans step; they're added once the job exists
+    // the Dropbox folder the project's own folder goes in (chosen on the last step, or later on the Details tab)
+    const B = L.box;
+    let boxParent = null;
+    const folderName = () => B.jobFolderName({ job_number: val('job_number').trim(), address: val('address').trim(), suburb: val('suburb').trim() });
+    const drawBox = () => {
+      const el = U.$('[data-box-here]', f);
+      el.innerHTML = UI.icon.folder + '<div class="grow">' + (boxParent ? '<b>' + U.esc(folderName()) + '</b><small>in ' + U.esc(boxParent) + '</small>'
+          : '<b>No folder chosen yet</b><small>Choose now, or later. Lapis asks before the project is sent to the office.</small>') + '</div>' +
+        '<button type="button" class="btn btn-ghost btn-sm" data-box-pick>' + (boxParent ? 'Change' : 'Choose folder') + '</button>';
+    };
+    f.addEventListener('click', async (e) => {
+      if (!e.target.closest('[data-box-pick]')) return;
+      const p = await B.pick({ title: 'Where in Dropbox?', start: boxParent, jobName: folderName() });
+      if (p) { boxParent = p; drawBox(); }
+    });
     const go = (i, focus) => {
       at = i;
       track.style.setProperty('--at', i);
@@ -257,6 +271,7 @@
       steps.forEach((s, k) => { s.hidden = k !== i; });
       prev.textContent = i ? 'Back' : 'Cancel';
       next.textContent = i === last ? 'Create project' : STEPS[i][0] === 'plans' && !files.length ? 'Skip' : 'Next';
+      if (STEPS[i][0] === 'dropbox') drawBox(); // the folder name follows the number and address typed on the first step
       if (focus) { const first = steps[i].querySelector('input, select'); if (first) first.focus({ preventScroll: true }); }
     };
     // a step is fine when its own fields are; if not, show that step and point at the first problem
@@ -307,16 +322,19 @@
       const org = S.org();
       let client = S.all('clients').find((c) => c.name.toLowerCase() === String(d.client_name || '').trim().toLowerCase());
       if (!client && d.client_name.trim()) client = await S.save('clients', { org_id: org.id, name: d.client_name.trim() });
-      const job = await S.save('jobs', Object.assign({
+      const row = Object.assign({
         org_id: org.id, job_number: d.job_number.trim(), report_kind: d.report_kind,
         title: [d.address.trim(), d.suburb.trim()].filter(Boolean).join(', '),
         address: d.address.trim(), suburb: d.suburb.trim(), state: d.state.trim(), postcode: d.postcode.trim(),
         client_id: client ? client.id : null, client_name: client ? client.name : '', property_owner: d.property_owner.trim(),
         survey_type: d.survey_type, access: d.access, works_description: d.works_description.trim(),
-        inspection_date: d.inspection_date || U.todayISO(), surveyor_id: d.surveyor_id, report_by_id: d.surveyor_id, approver_id: d.approver_id,
+        // the same person surveys, reviews and signs; whoever finishes the report has their name on it
+        inspection_date: d.inspection_date || U.todayISO(), surveyor_id: d.surveyor_id, report_by_id: d.surveyor_id, approver_id: d.surveyor_id,
         template_id: (S.all('report_templates')[0] || {}).id, status: 'draft', ai_enabled: false, report_settings: { per_page: 4 },
         created_by: S.me().id,
-      }, siteInfo)); // the site's position, outline and drive from the office (siteInfo, from the site box)
+      }, siteInfo); // the site's position, outline and drive from the office (siteInfo, from the site box)
+      if (boxParent) { row.dropbox_parent = boxParent; row.dropbox_folder = B.join(boxParent, B.jobFolderName(row)); }
+      const job = await S.save('jobs', row);
       const locs = TEMPLATES[d.template].locs;
       for (let i = 0; i < locs.length; i++) await S.save('locations', { job_id: job.id, area: locs[i][0], name: locs[i][1], sort_order: i + 1 });
       let tab = '';
@@ -327,6 +345,8 @@
         UI.toast(res.failed.length ? 'Project ' + job.job_number + ' created, but couldn’t add ' + res.failed.join(', ')
           : 'Project ' + job.job_number + ' created with ' + U.plural(res.added, 'plan'));
       } else UI.toast('Project ' + job.job_number + ' created');
+      // into Dropbox (when there's signal), so the other device has it too
+      if (job.dropbox_folder) L.send.queue(S.get('jobs', job.id) || job, 'setup').catch((err) => console.warn(err));
       location.hash = '#/job/' + job.id + tab;
     };
     return () => sm.destroy();
@@ -334,7 +354,7 @@
 
   // ================= field mode (iPad and phone): My jobs =================
   // The jobs assigned to you, today's first, each with Take photos, Comment and Directions; then what's coming up, what you've
-  // sent to the office, and other jobs on site. Quick add (top right) starts a job the office didn't set up; they finish it later.
+  // sent to the office, and other jobs on site. New project (top right) sets up a job here with the same steps as the computer.
   function fieldHome() {
     const S = L.store;
     const me = S.me();
@@ -366,6 +386,8 @@
             (j.client_name ? '<span class="fcard-sub">' + U.esc(j.client_name) + '</span>' : '') + '</a>' +
           '<div class="fcard-meta"><span class="jt-status s-' + U.esc(j.status) + '"><span class="dot dot-' + U.esc(j.status) + '"></span>' + UI.statusLabel(j.status) + '</span>' +
             (j.needs_setup ? '<span class="flag">Added on site</span>' : '') + '</div>' +
+            // sent to the office: whether it's still waiting for signal, going up, or in Dropbox
+            (j.status === 'field_done' && j.dropbox_folder ? '<div class="fcard-up">' + UI.icon.cloud + L.screens.uploadText(j) + '</div>' : '') +
           (locs.length ? '<div class="fcard-prog"><span class="bar' + (shot === locs.length && !st.todo ? ' done' : '') + '"><i style="width:' + Math.round((shot / locs.length) * 100) + '%"></i></span>' +
             '<small>' + shot + ' of ' + U.plural(locs.length, 'location') + ' · ' + (st.todo ? st.todo + ' to comment' : st.total ? 'all commented' : 'no photos yet') + '</small></div>' : '') +
           '<div class="fcard-acts">' +
@@ -380,82 +402,21 @@
     document.body.dataset.screen = 'fhome';
     L.view.innerHTML =
       '<header class="mhead fhome-head"><div class="mhead-bar">' + UI.brand({ cls: 'mhead-brand' }) +
-          '<span class="fhome-bar-acts">' + (S.can('edit') ? '<button type="button" class="fh-add" data-quick>' + UI.icon.plus + '<span>Quick add</span></button>' : '') +
+          '<span class="fhome-bar-acts">' + (S.can('edit') ? '<a class="fh-add" href="#/jobs/new">' + UI.icon.plus + '<span>New project</span></a>' : '') +
           '<a href="#/settings" aria-label="Settings">' + UI.avatar(me, 38) + '</a></span></div>' +
         '<div class="mhead-title"><h1>My jobs</h1><div>' + U.esc(date) + '</div></div>' + UI.scene('rail', 'mhead-scene') + '</header>' +
       '<main class="page fpage fhome">' +
-        section('Today', now, 'Nothing assigned to you today. The office sets up jobs and assigns them to you.') +
+        section('Today', now, 'Nothing for you today. Tap New project to set one up, or set it up on the computer.') +
         section('Coming up', later) +
         section('Sent to the office', sent) +
         section('Other jobs on site', others) +
       '</main>';
     UI.hydrate(L.view);
-    const q = U.$('[data-quick]');
-    if (q) q.onclick = quickAdd;
+    pullThenRedraw('fhome');
   }
 
-  // Quick add: a job that wasn't set up in the office. Just enough to start: where, what kind, which starting locations.
-  // It's assigned to you, marked "Added on site", and the office finishes the setup (number, client, sign-off, site outline) on the computer.
-  function quickAdd() {
-    const S = L.store;
-    const T = L.screens.TEMPLATES;
-    const s = UI.sheet({ title: 'Quick add a job', body:
-      '<p class="small muted" style="margin:0 0 14px">For a job the office didn’t set up. Start taking photos now; the office finishes the setup later.</p>' +
-      '<form id="qa" novalidate>' +
-        '<label class="field"><span>Site address</span><input name="address" placeholder="e.g. 12 Sample Street" autocomplete="street-address" required></label>' +
-        '<div class="qa-here"><button type="button" class="btn btn-ghost btn-sm" data-here>' + UI.icon.pin + 'Use my location</button><span class="small muted" data-here-msg></span></div>' +
-        '<div class="two"><label class="field"><span>Suburb</span><input name="suburb"></label><label class="field"><span>Postcode</span><input name="postcode" inputmode="numeric"></label></div>' +
-        '<div class="two"><label class="field"><span>Survey</span><select name="report_kind"><option value="pre_construction">Pre-construction</option><option value="post_construction">Post-construction</option></select></label>' +
-          '<label class="field"><span>Starting locations</span><select name="template">' + Object.keys(T).map((t) => '<option value="' + t + '">' + T[t].label + '</option>').join('') + '</select></label></div>' +
-        '<label class="field"><span>Client (if you know it)</span><input name="client_name" list="qa-clients"><datalist id="qa-clients">' + S.all('clients').map((c) => '<option value="' + U.esc(c.name) + '">').join('') + '</datalist></label>' +
-        '<button class="btn btn-primary btn-block">' + UI.icon.camera + 'Start the job</button>' +
-      '</form>' });
-    const f = s.el.querySelector('#qa'), msg = s.el.querySelector('[data-here-msg]');
-    let pos = null;
-    s.el.querySelector('[data-here]').onclick = () => {
-      if (!navigator.geolocation) { msg.textContent = 'Location isn’t available here. Type the address.'; return; }
-      msg.textContent = 'Finding you…';
-      navigator.geolocation.getCurrentPosition(async (p) => {
-        pos = { lat: p.coords.latitude, lng: p.coords.longitude };
-        msg.textContent = 'Looking up the address…';
-        try {
-          const r = await fetch('https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=18&addressdetails=1&lat=' + pos.lat + '&lon=' + pos.lng);
-          const a = ((await r.json()) || {}).address || {};
-          const street = [a.house_number, a.road].filter(Boolean).join(' ');
-          if (street) f.address.value = street;
-          f.suburb.value = a.suburb || a.town || a.village || a.city_district || a.city || f.suburb.value;
-          if (a.postcode) f.postcode.value = a.postcode;
-          msg.textContent = street ? 'Check it’s right.' : 'Found you, but not the street. Type the address.';
-        } catch (e) { msg.textContent = 'Couldn’t look up the address. Type it in.'; }
-      }, () => { msg.textContent = 'Location not allowed or not found. Type the address.'; }, { enableHighAccuracy: true, timeout: 12000 });
-    };
-    f.onsubmit = async (e) => {
-      e.preventDefault();
-      if (!f.address.value.trim()) { f.address.reportValidity(); return; }
-      f.querySelector('button.btn-primary').disabled = true;
-      const d = Object.fromEntries(new FormData(f).entries());
-      const org = S.org(), me = S.me(), team = S.team();
-      const approvers = team.filter((m) => m.role === 'approver' || m.role === 'admin');
-      const approver = (approvers.find((m) => m.role === 'approver' && m.user_id !== me.id) || approvers.find((m) => m.user_id !== me.id) || approvers[0] || {}).user_id;
-      let client = S.all('clients').find((c) => c.name.toLowerCase() === String(d.client_name || '').trim().toLowerCase());
-      if (!client && String(d.client_name || '').trim()) client = await S.save('clients', { org_id: org.id, name: d.client_name.trim() });
-      const street = d.template === 'street';
-      const job = await S.save('jobs', {
-        org_id: org.id, job_number: S.nextJobNumber(), report_kind: d.report_kind,
-        title: [d.address.trim(), d.suburb.trim()].filter(Boolean).join(', '), address: d.address.trim(), suburb: d.suburb.trim(), state: 'NSW', postcode: d.postcode.trim(),
-        latitude: pos ? pos.lat : null, longitude: pos ? pos.lng : null,
-        client_id: client ? client.id : null, client_name: client ? client.name : '', property_owner: '',
-        survey_type: street ? 'Condition Assessment (External)' : 'Condition Assessment (External + Internal)', access: street ? 'Public areas only' : 'Private Property', works_description: '',
-        inspection_date: U.todayISO(), surveyor_id: me.id, report_by_id: me.id, approver_id: approver,
-        template_id: (S.all('report_templates')[0] || {}).id, status: 'on_site', ai_enabled: false, report_settings: { per_page: 4 },
-        needs_setup: true, added_on_site: true, created_by: me.id,
-      });
-      const locs = T[d.template].locs;
-      for (let i = 0; i < locs.length; i++) await S.save('locations', { job_id: job.id, area: locs[i][0], name: locs[i][1], sort_order: i + 1 });
-      s.close();
-      UI.toast(job.job_number + ' added. The office will finish the setup.');
-      location.hash = '#/job/' + job.id;
-    };
-    setTimeout(() => f.address.focus(), 60);
+  // projects set up or changed on the other device (through Dropbox): bring them in, then show them
+  function pullThenRedraw(screen) {
+    L.send.pull().then((n) => { if (n && document.body.dataset.screen === screen) L.router.refresh(); });
   }
 })(window.Lapis);
