@@ -13,7 +13,7 @@
   // what needs the signed-in person right now, most important first
   function needsFor(S, all) {
     const out = [];
-    // sent from the iPad: the draft report and photos are in Dropbox, ready to be checked; then the ones being reviewed
+    // sent from the iPad (opened here from its zip), ready to be checked; then the ones being reviewed
     if (S.can('edit')) {
       all.filter((j) => j.needs_setup).forEach((j) => out.push({ j, tone: 'amber', what: 'Added on site. Finish the setup.', act: 'Finish setup', href: '#/job/' + j.id + '/details' }));
       all.filter((j) => j.status === 'field_done' && !j.needs_setup).forEach((j) => out.push({ j, tone: 'green', what: 'Sent from site. The draft report is ready to check.', act: 'Review', href: '#/job/' + j.id }));
@@ -124,7 +124,8 @@
         return true;
       });
       body.innerHTML = jobs.length ? jobs.map((j, i) => jobRow(S, j, i, animate)).join('')
-        : !all.length ? UI.empty('art:pipes-a', 'No projects yet', 'Set one up with New project, here or on the iPad.')
+        : !all.length ? UI.empty('art:pipes-a', 'No projects yet', 'Set one up with New project, here or on the iPad. A job sent from the iPad comes in with Open project: choose its zip in the Dropbox folder.',
+          S.can('edit') ? '<button type="button" class="btn btn-blue" data-open-project>' + UI.icon.folder + 'Open project</button>' : '')
           : UI.empty('art:pipes-a', 'No projects here', q ? 'Try a different search.' : 'Nothing matches this filter yet.');
       UI.hydrate(body);
     };
@@ -137,10 +138,10 @@
     render(true);
     U.$$('.tally-item').forEach((x) => x.classList.toggle('on', x.getAttribute('data-f') === filter && filter !== 'all'));
     UI.countUp(L.view);
-    pullThenRedraw('jobs');
     UI.hydrate(U.$('.needs') || document.createElement('div'));
 
     U.$('.ftabs').addEventListener('click', (e) => { const x = e.target.closest('[data-f]'); if (x) setFilter(x.getAttribute('data-f')); });
+    body.addEventListener('click', (e) => { if (e.target.closest('[data-open-project]')) L.screens.openProject(); });
     U.$('.tally').addEventListener('click', (e) => {
       const t = e.target.closest('.tally-item'); if (!t) return;
       if (t.hasAttribute('data-go')) { location.hash = t.getAttribute('data-go'); return; }
@@ -199,8 +200,8 @@
     const team = S.team();
     const opt = (list, sel) => list.map((m) => '<option value="' + m.user_id + '"' + (m.user_id === sel ? ' selected' : '') + '>' + U.esc(m.profile.full_name) + '</option>').join('');
     const me = S.me();
-    // five steps (on the iPad too); the progress is a survey laser fired from the instrument to each step's target
-    const STEPS = [['job', 'Project'], ['site', 'Site'], ['plans', 'Plans'], ['locations', 'Locations'], ['dropbox', 'Dropbox']];
+    // four steps (on the iPad too); the progress is a survey laser fired from the instrument to each step's target
+    const STEPS = [['job', 'Project'], ['site', 'Site'], ['plans', 'Plans'], ['locations', 'Locations']];
     const step = (body) => '<fieldset class="wiz-step" hidden>' + body + '</fieldset>';
     document.body.dataset.screen = 'newjob'; // desktop: the light blue page with moving contours, the steps and form on a white card
     L.view.innerHTML = CONTOURS + UI.topbar({ title: 'New project', back: '#/jobs', path: [['Projects', '#/jobs']] }) +
@@ -223,14 +224,12 @@
             '<label class="field"><span>Survey type</span><select name="survey_type"><option>Condition Assessment (External + Internal)</option><option>Condition Assessment (External)</option><option>Condition Assessment (Internal)</option></select></label>' +
             '<label class="field"><span>Access</span><select name="access"><option>Private Property</option><option>Public areas only</option><option>Residential areas only</option></select></label>' +
             '<label class="field"><span>Construction works the survey is for</span><input name="works_description" placeholder="e.g. excavation for a new building at 14 Sample Street"></label>' +
-            '<label class="field"><span>Date of inspection</span><input type="date" name="inspection_date" value="' + U.todayISO() + '"></label>') +
+            '<div class="two"><label class="field"><span>Date of inspection</span><input type="date" name="inspection_date" value="' + U.todayISO() + '"></label>' +
+              '<label class="field"><span>Inspected by</span><select name="surveyor_id">' + opt(team.filter((m) => m.role !== 'viewer'), me.id) + '</select></label></div>') +
           step('<div class="field"><span>Site plans</span>' + L.plans.dropzone() + '</div><ul class="wiz-files"></ul>' +
             '<p class="small muted wiz-hint">Each page of a PDF becomes its own plan. On site, tap the plan to pin where each photo was taken.</p>') +
           step('<label class="field"><span>Starting locations</span><select name="template">' + Object.keys(TEMPLATES).map((k) => '<option value="' + k + '">' + TEMPLATES[k].label + '</option>').join('') + '</select></label>' +
             '<div class="wiz-locs"></div>') +
-          step('<label class="field"><span>Inspected by</span><select name="surveyor_id">' + opt(team.filter((m) => m.role !== 'viewer'), me.id) + '</select></label>' +
-            '<div class="field"><span>Dropbox folder</span><div class="box-here" data-box-here></div></div>' +
-            '<p class="small muted wiz-hint">The project gets its own folder in here, named by its number and address. The draft report and photos go in it when it’s sent to the office, and the final report when it’s finished.</p>') +
           '<div class="wiz-actions"><button type="button" class="btn btn-ghost" data-prev>Cancel</button><button class="btn btn-primary" data-next>Next</button></div>' +
         '</form></div></main>';
 
@@ -246,21 +245,6 @@
     const prev = U.$('[data-prev]', f), next = U.$('[data-next]', f), last = STEPS.length - 1;
     let at = 0;
     let files = []; // site plans chosen on the Plans step; they're added once the job exists
-    // the Dropbox folder the project's own folder goes in (chosen on the last step, or later on the Details tab)
-    const B = L.box;
-    let boxParent = null;
-    const folderName = () => B.jobFolderName({ job_number: val('job_number').trim(), address: val('address').trim(), suburb: val('suburb').trim() });
-    const drawBox = () => {
-      const el = U.$('[data-box-here]', f);
-      el.innerHTML = UI.icon.folder + '<div class="grow">' + (boxParent ? '<b>' + U.esc(folderName()) + '</b><small>in ' + U.esc(boxParent) + '</small>'
-          : '<b>No folder chosen yet</b><small>Choose now, or later. Lapis asks before the project is sent to the office.</small>') + '</div>' +
-        '<button type="button" class="btn btn-ghost btn-sm" data-box-pick>' + (boxParent ? 'Change' : 'Choose folder') + '</button>';
-    };
-    f.addEventListener('click', async (e) => {
-      if (!e.target.closest('[data-box-pick]')) return;
-      const p = await B.pick({ title: 'Where in Dropbox?', start: boxParent, jobName: folderName() });
-      if (p) { boxParent = p; drawBox(); }
-    });
     const go = (i, focus) => {
       at = i;
       track.style.setProperty('--at', i);
@@ -272,7 +256,6 @@
       steps.forEach((s, k) => { s.hidden = k !== i; });
       prev.textContent = i ? 'Back' : 'Cancel';
       next.textContent = i === last ? 'Create project' : STEPS[i][0] === 'plans' && !files.length ? 'Skip' : 'Next';
-      if (STEPS[i][0] === 'dropbox') drawBox(); // the folder name follows the number and address typed on the first step
       if (focus) { const first = steps[i].querySelector('input, select'); if (first) first.focus({ preventScroll: true }); }
     };
     // a step is fine when its own fields are; if not, show that step and point at the first problem
@@ -334,7 +317,6 @@
         template_id: (S.all('report_templates')[0] || {}).id, status: 'draft', ai_enabled: false, report_settings: { per_page: 4 },
         created_by: S.me().id,
       }, siteInfo); // the site's position, outline and drive from the office (siteInfo, from the site box)
-      if (boxParent) { row.dropbox_parent = boxParent; row.dropbox_folder = B.join(boxParent, B.jobFolderName(row)); }
       const job = await S.save('jobs', row);
       const locs = TEMPLATES[d.template].locs;
       for (let i = 0; i < locs.length; i++) await S.save('locations', { job_id: job.id, area: locs[i][0], name: locs[i][1], sort_order: i + 1 });
@@ -346,8 +328,6 @@
         UI.toast(res.failed.length ? 'Project ' + job.job_number + ' created, but couldn’t add ' + res.failed.join(', ')
           : 'Project ' + job.job_number + ' created with ' + U.plural(res.added, 'plan'));
       } else UI.toast('Project ' + job.job_number + ' created');
-      // into Dropbox (when there's signal), so the other device has it too
-      if (job.dropbox_folder) L.send.queue(S.get('jobs', job.id) || job, 'setup').catch((err) => console.warn(err));
       location.hash = '#/job/' + job.id + tab;
     };
     return () => sm.destroy();
@@ -387,12 +367,15 @@
             (j.client_name ? '<span class="fcard-sub">' + U.esc(j.client_name) + '</span>' : '') + '</a>' +
           '<div class="fcard-meta"><span class="jt-status s-' + U.esc(j.status) + '"><span class="dot dot-' + U.esc(j.status) + '"></span>' + UI.statusLabel(j.status) + '</span>' +
             (j.needs_setup ? '<span class="flag">Added on site</span>' : '') + '</div>' +
-            // sent to the office: whether it's still waiting for signal, going up, or in Dropbox
-            (j.status === 'field_done' && j.dropbox_folder ? '<div class="fcard-up">' + UI.icon.cloud + L.screens.uploadText(j) + '</div>' : '') +
+            // sent to the office: whether its zip has been shared yet
+            (j.status === 'field_done' ? '<div class="fcard-up' + (j.shared_at ? '' : ' todo') + '">' + UI.icon.send + U.esc(L.screens.sharedText(j)) + '</div>' : '') +
           (locs.length ? '<div class="fcard-prog"><span class="bar' + (shot === locs.length && !st.todo ? ' done' : '') + '"><i style="width:' + Math.round((shot / locs.length) * 100) + '%"></i></span>' +
             '<small>' + shot + ' of ' + U.plural(locs.length, 'location') + ' · ' + (st.todo ? st.todo + ' to comment' : st.total ? 'all commented' : 'no photos yet') + '</small></div>' : '') +
           '<div class="fcard-acts">' +
-            (canEdit ? '<a class="btn btn-primary" href="#/job/' + j.id + '/camera">' + UI.icon.camera + 'Take photos</a>' : '<a class="btn btn-blue" href="#/job/' + j.id + '">Open</a>') +
+            (canEdit ? '<a class="btn btn-primary" href="#/job/' + j.id + '/camera">' + UI.icon.camera + 'Take photos</a>'
+              : j.status === 'field_done' && S.canEditJob(j) ? '<button type="button" class="btn ' + (j.shared_at ? 'btn-ghost' : 'btn-navy') + '" data-share="' + j.id + '">' + UI.icon.send + (j.shared_at ? 'Share again' : 'Share') + '</button>' +
+                '<a class="btn btn-blue" href="#/job/' + j.id + '">Open</a>'
+              : '<a class="btn btn-blue" href="#/job/' + j.id + '">Open</a>') +
             (canEdit && st.todo ? '<a class="btn btn-blue" href="#/job/' + j.id + '/review">' + UI.icon.review + 'Comment ' + st.todo + '</a>' : '') +
             '<a class="btn btn-ghost" href="' + UI.directions(j) + '" target="_blank" rel="noopener">' + UI.icon.pin + 'Directions</a>' +
           '</div></div></article>';
@@ -413,11 +396,34 @@
         section('Other jobs on site', others) +
       '</main>';
     UI.hydrate(L.view);
-    pullThenRedraw('fhome');
+    // Share on a card sent to the office: the same sheet as the job's own Share button
+    L.view.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-share]'); if (!b) return;
+      const job = S.get('jobs', b.getAttribute('data-share'));
+      if (job) L.screens.shareJob(job);
+    });
   }
 
-  // projects set up or changed on the other device (through Dropbox): bring them in, then show them
-  function pullThenRedraw(screen) {
-    L.send.pull().then((n) => { if (n && document.body.dataset.screen === screen) L.router.refresh(); });
-  }
+  // ---------- Open project: the zip a job was shared as from the iPad (usually from the Dropbox folder) ----------
+  L.screens.openProject = function () {
+    const inp = document.createElement('input');
+    inp.type = 'file'; inp.accept = '.zip,application/zip,application/x-zip-compressed';
+    inp.onchange = async () => {
+      const file = inp.files && inp.files[0];
+      if (!file) return;
+      const s = UI.sheet({ title: 'Opening ' + file.name, body: '<div class="pdf-progress"><span class="bar"><i style="width:0%"></i></span><p class="small muted" data-msg>Reading the zip…</p></div>' });
+      const bar = s.el.querySelector('.bar i'), msg = s.el.querySelector('[data-msg]');
+      try {
+        const job = await L.send.openZip(file, (t, f) => { msg.textContent = t; if (f != null) bar.style.width = Math.round(f * 100) + '%'; });
+        s.close();
+        if (!job) return; // they chose to keep the copy already here
+        UI.toast(job.job_number + ' opened');
+        location.hash = '#/job/' + job.id;
+      } catch (e) {
+        console.warn('Open project', e);
+        s.close(); UI.toast(e.message || 'Couldn’t open that file');
+      }
+    };
+    inp.click();
+  };
 })(window.Lapis);

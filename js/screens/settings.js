@@ -1,4 +1,4 @@
-/* Lapis: settings, profile and signature, team and roles, comment library, definitions, this device and Dropbox */
+/* Lapis: settings, profile and signature, team and roles, comment library, definitions, and this device */
 (function (L) {
   'use strict';
   const U = L.U, UI = L.UI;
@@ -34,19 +34,10 @@
         '<div class="list" style="margin-top:12px">' +
           '<button class="list-item" data-switch>' + UI.icon.logout + '<span class="grow"><span class="title">Switch person</span><div class="meta">Someone else using this device</div></span></button>' +
         '</div>' +
-        // where projects go: each one's folder, the draft and final reports and the photos
-        '<div class="label-caps form-section">Dropbox</div>' +
-        '<div class="card box-card"><div class="box-here">' + UI.icon.cloud + '<div class="grow"><b>' + U.esc(L.box.service.label) + '</b>' +
-            '<small>' + (L.box.service.real ? 'Connected' : 'Stands in for Astrea’s Dropbox until Lapis is connected to it. Everything works the same, but stays on this device.') + '</small>' +
-            '<small data-outbox></small></div>' +
-          '<span class="box-here-acts"><button type="button" class="btn btn-ghost btn-sm" data-box-browse>Open</button></span></div></div>' +
         '<p class="small muted" style="text-align:center;margin-top:26px">Lapis · by Astrea</p>' +
       '</main>';
     U.$('[data-mode]').onchange = (e) => { UI.setMode(e.target.value); UI.toast(UI.field() ? 'Field mode on this device' : 'Office mode on this device'); if (L.side) L.side.render(); };
     U.$('[data-switch]').onclick = async () => { await S.signOut(); location.hash = '#/signin'; };
-    U.$('[data-box-browse]').onclick = () => L.box.browse('/');
-    // files still waiting to go up (no signal yet)
-    L.send.pending().then((n) => { const el = U.$('[data-outbox]'); if (el && n) el.textContent = U.plural(n, 'file') + ' waiting to go up' + (L.box.online() ? '' : ' when there’s signal') + '.'; });
   }
 
   function profile() {

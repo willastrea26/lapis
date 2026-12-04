@@ -20,11 +20,17 @@
   async function load() { for (const t of TABLES) S.data[t] = await DB.getAll(t); }
 
   S.init = async function () {
-    // a new device, or one still holding the demo: start clean (the demo's projects, people, photos and pretend Dropbox go)
+    // a new device, or one still holding the demo: start clean (the demo's projects, people and photos go)
     if ((await DB.get('meta', 'data-version')) !== DATA_VERSION) {
       await DB.clearAll();
-      try { localStorage.removeItem('lapis.box.last'); sessionStorage.removeItem('lapis.jobsFilter'); } catch (e) { /* not stored */ }
+      try { sessionStorage.removeItem('lapis.jobsFilter'); } catch (e) { /* not stored */ }
       await seed();
+    }
+    // the pretend Dropbox (v109 to v110) kept its folders and waiting uploads on the device; Lapis shares files now, so they go
+    if ((await DB.get('meta', 'box-tree')) || (await DB.get('meta', 'outbox'))) {
+      await DB.delPrefix('files', 'box:'); await DB.delPrefix('files', 'outbox:');
+      await DB.del('meta', 'box-tree'); await DB.del('meta', 'outbox');
+      try { localStorage.removeItem('lapis.box.last'); } catch (e) { /* not stored */ }
     }
     await load();
     S.session = (await DB.get('meta', 'session')) || null;
@@ -33,7 +39,7 @@
 
   S.resetDemo = async function () {
     urls.forEach((u) => URL.revokeObjectURL(u)); urls.clear();
-    await DB.clearAll(); if (L.box) L.box.forget(); await seed(); await load(); S.session = null;
+    await DB.clearAll(); await seed(); await load(); S.session = null;
   };
 
   // ---------- rows ----------

@@ -51,9 +51,12 @@
     if (toComment.length) acts.push(['Comment photos', '#/job/' + toComment[0].id + '/review', 'review', toComment.reduce((n, j) => n + S.stats(j.id).todo, 0)]);
     if (bar) {
       const box = bar.querySelector('.appbar-acts');
-      box.setAttribute('data-n', acts.length); // the CSS shortens the buttons to icons when the bar is narrow (it needs to know how many)
+      box.setAttribute('data-n', acts.length + (S.can('edit') ? 1 : 0)); // the CSS shortens the buttons to icons when the bar is narrow (it needs to know how many)
       box.innerHTML = acts.map((a) => '<a class="bar-act" href="' + a[1] + '" aria-label="' + a[0] + ' (' + a[3] + ')" title="' + a[0] + '">' + UI.icon[a[2]] + '<span class="bar-lbl">' + a[0] + '</span><em>' + a[3] + '</em></a>').join('') +
-        (S.can('edit') ? '<a class="btn btn-primary bar-new" href="#/jobs/new" aria-label="New project">' + UI.icon.plus + '<span class="bar-lbl">New project</span></a>' : '');
+        // Open project: a job's zip from the iPad (in the Dropbox folder), opened here to review
+        (S.can('edit') ? '<button type="button" class="bar-act" data-open-project aria-label="Open project (a zip from the iPad)" title="Open a project zip from the iPad">' + UI.icon.folder + '<span class="bar-lbl">Open project</span></button>' +
+          '<a class="btn btn-primary bar-new" href="#/jobs/new" aria-label="New project">' + UI.icon.plus + '<span class="bar-lbl">New project</span></a>' : '');
+      box.onclick = (e) => { if (e.target.closest('[data-open-project]')) L.screens.openProject(); };
     }
 
     el.querySelector('.side-top').innerHTML =

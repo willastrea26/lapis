@@ -40,6 +40,7 @@
     get: (store, key) => run(store, 'readonly', (s) => s.get(key)),
     put: (store, value, key) => run(store, 'readwrite', (s) => (key === undefined ? s.put(value) : s.put(value, key))),
     del: (store, key) => run(store, 'readwrite', (s) => s.delete(key)),
+    delPrefix: (store, prefix) => run(store, 'readwrite', (s) => s.delete(IDBKeyRange.bound(prefix, prefix + '￿'))), // every key starting with prefix
     putMany: (store, values) => open().then((db) => new Promise((resolve, reject) => {
       const tx = db.transaction(store, 'readwrite');
       const s = tx.objectStore(store);

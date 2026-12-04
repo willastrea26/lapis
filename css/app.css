@@ -818,6 +818,13 @@ button.list-item:last-child { border-bottom: 0; }
 }
 @container appbar-r (max-width: 262px) { .appbar-acts[data-n="2"] .bar-new .bar-lbl { display: none; } .appbar-acts[data-n="2"] .bar-new { width: 44px; padding: 0; } }
 @container appbar-r (max-width: 163px) { .appbar-acts[data-n="2"] .bar-act + .bar-act { display: none; } } /* last resort at the tightest width: keep the first waiting button and New project */
+@container appbar-r (max-width: 790px) {
+  .appbar-acts[data-n="3"] .bar-act { width: 44px; padding: 0; justify-content: center; } .appbar-acts[data-n="3"] .bar-act .bar-lbl { display: none; }
+  .appbar-acts[data-n="3"] .bar-act em { position: absolute; top: -7px; right: -8px; min-width: 20px; padding: 1px 5px; font-size: 11px; box-shadow: 0 0 0 2px var(--bar-bg); }
+}
+@container appbar-r (max-width: 316px) { .appbar-acts[data-n="3"] .bar-new .bar-lbl { display: none; } .appbar-acts[data-n="3"] .bar-new { width: 44px; padding: 0; } }
+@container appbar-r (max-width: 217px) { .appbar-acts[data-n="3"] .bar-act + .bar-act:not([data-open-project]) { display: none; } }
+button.bar-act { background: none; font-family: inherit; cursor: pointer; } /* Open project is a button (it opens a file picker), styled like the links */
 .appbar-brand { flex: none; --h: var(--wm-h); color: #fff; position: relative; top: calc(var(--wm-h) * .12); } /* centres the letters, not the "p" tail */
 /* "Good morning, Sam. / DILAPIDATION SURVEYS / ● Thursday 3 December 2026", after a divider, as in DRIVE and CIVIL */
 .appbar-hello { flex: none; display: flex; flex-direction: column; gap: 3px; margin-left: 30px; padding-left: 30px; border-left: 1px solid rgba(255,255,255,.3); line-height: 1.2; }
@@ -1479,37 +1486,21 @@ button.floc:active { background: var(--blue-50); }
 @media (max-width: 480px) { .floc-thumbs img:nth-child(n+2) { display: none; } }
 
 
-/* Dropbox: choosing a project's folder (.box-pick in a sheet), and the folder row on the wizard, Details and Settings (.box-here) */
-.box-crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 4px; margin: 0 0 10px; font-size: 14px; color: var(--muted); }
-.box-crumbs button { display: inline-flex; align-items: center; gap: 6px; border: 0; background: none; padding: 6px 6px; border-radius: 8px; font: inherit; color: var(--blue); cursor: pointer; }
-.box-crumbs button[aria-current] { color: var(--navy); font-weight: 500; }
-.box-crumbs .ic { width: 18px; height: 18px; }
-.box-list { border: 1px solid var(--line); border-radius: 14px; overflow: hidden; max-height: min(46vh, 420px); overflow-y: auto; }
-.box-item { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 52px; padding: 8px 12px 8px 14px; border: 0; border-bottom: 1px solid var(--line);
-  background: #fff; font: inherit; font-size: 15px; color: var(--navy); text-align: left; cursor: pointer; }
-.box-item:last-child { border-bottom: 0; }
-.box-item > .ic:first-child { color: var(--blue); }
-.box-item > .ic:last-child { width: 18px; height: 18px; color: var(--muted); }
-.box-item .grow { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.box-item small { color: var(--muted); font-size: 13px; flex: none; }
-.box-item.is-file > .ic:first-child { color: var(--navy); }
-.box-empty { margin: 0; padding: 18px 14px; color: var(--muted); font-size: 14.5px; text-align: center; }
-.box-new { margin: 10px 0 0; }
-.box-will { margin: 14px 2px 12px; padding: 10px 12px; border-radius: 12px; background: var(--blue-50); color: var(--navy); line-height: 1.45; word-break: break-word; }
-.box-will b { font-weight: 500; }
-.box-pick > .btn-block { margin-top: 12px; }
-.box-pretend { margin: 12px 2px 0; text-align: center; }
-.box-here { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; padding: 12px 12px 12px 14px; border: 1px solid var(--line); border-radius: 14px; background: #fff; }
-.box-here > .ic { color: var(--blue); }
-.box-here .grow { flex: 1 1 170px; min-width: 0; }
-.box-here b { display: block; font-weight: 500; color: var(--navy); overflow-wrap: anywhere; }
-.box-here small { display: block; color: var(--muted); font-size: 13px; line-height: 1.4; overflow-wrap: anywhere; }
-.box-here small:empty, .box-here small span:empty { display: none; }
-.box-here-acts { display: flex; gap: 6px; flex: none; margin-left: auto; }
-.box-card { padding: 0; border: 0; }
+/* sharing a job: the choices in the Send to office and Final report sheets (the first, main one tinted), and the line on an iPad
+   card sent to the office saying whether its zip has been shared yet */
+.share-list { border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+.share-opt { min-height: 68px; padding: 12px 14px 12px 16px; }
+.share-opt > .ic:first-child { flex: none; width: 22px; height: 22px; }
+.share-opt > .ic:last-child { flex: none; width: 18px; height: 18px; color: var(--muted); }
+.share-opt .title { display: block; margin-bottom: 2px; }
+.share-opt .meta { line-height: 1.4; }
+button.share-opt.main { background: var(--blue-50); }
+.share-opt.main .title { color: var(--blue); }
+.share-opt:disabled { opacity: .6; cursor: progress; }
 .fcard-up { display: flex; align-items: center; gap: 6px; margin-top: 8px; font-size: 13.5px; color: var(--muted); }
 .fcard-up .ic { width: 17px; height: 17px; color: var(--blue); }
-.fcard-up span:empty { display: none; }
+.fcard-up.todo { color: var(--navy); }
+.fcard-up.todo .ic { color: var(--amber); }
 
 /* making the report PDF: progress while it's made; the pages are laid out off screen at A4 size and drawn one by one */
 .pdf-progress .bar { height: 8px; margin: 6px 0 10px; }
