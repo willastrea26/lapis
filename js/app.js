@@ -37,32 +37,41 @@
 
   // Installable app + works offline (needs https, or localhost while testing)
   const secure = location.protocol === 'https:' || ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
-  if ('serviceWorker' in navigator && secure) navigator.serviceWorker.register('sw.js').catch((e) => console.warn('Offline support not available', e));
+  const bar = document.createElement('div'); // one small message at the bottom: offline, back online, or a new version
+  bar.className = 'conn'; bar.hidden = true; bar.setAttribute('role', 'status');
+  document.body.appendChild(bar);
+  let newVersion = null; // the waiting new version, once it's saved on this device
+  const say = (cls, text, btn) => {
+    bar.hidden = false; bar.className = 'conn ' + cls;
+    bar.innerHTML = '<span class="conn-dot"></span><span>' + text + '</span>' + (btn ? '<button type="button" class="conn-btn">' + btn + '</button>' : '');
+  };
+  const showNew = () => { if (newVersion) { say('on', 'New version of Lapis ready', 'Refresh'); bar.querySelector('button').onclick = () => newVersion.postMessage('update'); } };
 
-  // Say so when Lapis can't reach its server and is running from the copy saved on this device
-  if (location.protocol === 'http:' || location.protocol === 'https:') {
-    const bar = document.createElement('div');
-    bar.className = 'conn'; bar.hidden = true; bar.setAttribute('role', 'status');
-    document.body.appendChild(bar);
-    let wasOffline = false;
-    const check = async () => {
-      let offline;
-      try {
-        const r = await fetch('manifest.webmanifest?ping=' + Date.now(), { cache: 'no-store' });
-        offline = r.headers.get('X-Lapis-Offline') === '1' || !r.ok;
-      } catch (e) { offline = true; }
-      if (offline) {
-        wasOffline = true; bar.hidden = false; bar.className = 'conn off';
-        bar.innerHTML = '<span class="conn-dot"></span><span>Offline · showing the copy saved on this device</span>';
-      } else if (wasOffline) {
-        bar.hidden = false; bar.className = 'conn on';
-        bar.innerHTML = '<span class="conn-dot"></span><span>Back online</span><button type="button" class="conn-btn">Load latest</button>';
-        bar.querySelector('button').onclick = () => location.reload();
-      }
-    };
-    check();
-    setInterval(check, 20000);
-    window.addEventListener('online', check);
-    window.addEventListener('focus', check);
+  // Updates (see sw.js): Lapis opens from the copy saved on this device. When a new version has saved itself in the background,
+  // the message above offers "Refresh"; if it's ignored, the new version is switched in the next time Lapis is opened.
+  if ('serviceWorker' in navigator && secure) {
+    const sw = navigator.serviceWorker;
+    const hadOne = !!sw.controller; // false on the very first visit: nothing to switch from, so no reload
+    let switching = false;
+    sw.addEventListener('controllerchange', () => { if (hadOne && !switching) { switching = true; location.reload(); } });
+    sw.register('sw.js').then((reg) => {
+      if (reg.waiting && hadOne) { reg.waiting.postMessage('update'); return; } // saved last time, not switched yet: switch now, as Lapis opens
+      const watch = (w) => w && w.addEventListener('statechange', () => { if (w.state === 'installed' && sw.controller) { newVersion = w; showNew(); } });
+      watch(reg.installing);
+      reg.addEventListener('updatefound', () => watch(reg.installing));
+      // an iPad can leave Lapis open for days: look for a new version when it comes back to the front (at most every 30 minutes), and hourly
+      let last = Date.now();
+      const look = () => { if (Date.now() - last > 30 * 60000) { last = Date.now(); reg.update().catch(() => {}); } };
+      document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') look(); });
+      setInterval(() => { last = 0; look(); }, 60 * 60000);
+    }).catch((e) => console.warn('Offline support not available', e));
   }
+
+  // Offline: the device says when it loses or gets back its connection (no asking the server, which counts against GitHub's limit)
+  window.addEventListener('offline', () => say('off', 'Offline · using the copy saved on this device'));
+  window.addEventListener('online', () => {
+    if (newVersion) return showNew();
+    say('on', 'Back online'); setTimeout(() => { if (!newVersion && navigator.onLine) bar.hidden = true; }, 4000);
+  });
+  if (!navigator.onLine) say('off', 'Offline · using the copy saved on this device');
 })(window.Lapis);
