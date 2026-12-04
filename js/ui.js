@@ -217,7 +217,7 @@
           '<div class="install-step"><b>Android</b><p>Open Lapis in Chrome, tap <b>⋮</b>, then <b>Install app</b>.</p></div>' +
           '<div class="install-step"><b>Windows and Mac</b><p>Open Lapis in Edge or Chrome and click the <b>install</b> icon at the right of the address bar.</p></div>' +
           '</div><p class="small muted" style="margin:14px 2px 0">It opens full screen like any other app and keeps working with no reception.' +
-          (local ? ' Right now the demo only runs on this computer. Once it’s online, open the same link on each device.' : '') + '</p>',
+          (local ? ' Right now Lapis is only running on this computer. Once it’s online, open the same link on each device.' : '') + '</p>',
       });
     },
   };

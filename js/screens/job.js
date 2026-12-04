@@ -475,7 +475,7 @@
     };
     const del = form.querySelector('[data-deljob]');
     if (del) del.onclick = async () => {
-      if (!(await UI.confirm('Delete ' + job.job_number + '?', 'The project, its locations and photos will be removed from the demo.', 'Delete', true))) return;
+      if (!(await UI.confirm('Delete ' + job.job_number + '?', 'The project, its locations and photos are removed from Lapis on this device. Anything already in its Dropbox folder stays there.', 'Delete', true))) return;
       await S.remove('jobs', job.id); UI.toast('Project deleted'); location.hash = '#/jobs';
     };
     return () => sm.destroy();

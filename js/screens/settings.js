@@ -1,4 +1,4 @@
-/* Lapis: settings, profile and signature, team and roles, comment library, definitions, demo controls */
+/* Lapis: settings, profile and signature, team and roles, comment library, definitions, this device and Dropbox */
 (function (L) {
   'use strict';
   const U = L.U, UI = L.UI;
@@ -31,28 +31,22 @@
           [['auto', 'Automatic (' + (UI.touchDevice() ? 'Field' : 'Office') + ' on this device)'], ['field', 'Field: my jobs, camera, Send to office'], ['office', 'Office: set up jobs, review and reports']]
             .map((o) => '<option value="' + o[0] + '"' + (UI.modeSetting() === o[0] ? ' selected' : '') + '>' + o[1] + '</option>').join('') + '</select></label>' +
           '<p class="small muted" style="margin:8px 0 0">Field is for the iPad on site. Office is for setting up jobs, reviewing and making reports on a computer.</p></div>' +
+        '<div class="list" style="margin-top:12px">' +
+          '<button class="list-item" data-switch>' + UI.icon.logout + '<span class="grow"><span class="title">Switch person</span><div class="meta">Someone else using this device</div></span></button>' +
+        '</div>' +
         // where projects go: each one's folder, the draft and final reports and the photos
         '<div class="label-caps form-section">Dropbox</div>' +
         '<div class="card box-card"><div class="box-here">' + UI.icon.cloud + '<div class="grow"><b>' + U.esc(L.box.service.label) + '</b>' +
             '<small>' + (L.box.service.real ? 'Connected' : 'Stands in for Astrea’s Dropbox until Lapis is connected to it. Everything works the same, but stays on this device.') + '</small>' +
             '<small data-outbox></small></div>' +
           '<span class="box-here-acts"><button type="button" class="btn btn-ghost btn-sm" data-box-browse>Open</button></span></div></div>' +
-        '<div class="label-caps form-section">Demo</div>' +
-        '<div class="list">' +
-          '<button class="list-item" data-switch>' + UI.icon.logout + '<span class="grow"><span class="title">Switch person</span><div class="meta">Someone else using this device</div></span></button>' +
-          '<button class="list-item" data-reset>' + UI.icon.refresh + '<span class="grow"><span class="title">Reset demo data</span><div class="meta">Back to the sample projects, and an empty pretend Dropbox</div></span></button>' +
-        '</div>' +
-        '<p class="small muted" style="text-align:center;margin-top:26px">Lapis demo · by Astrea</p>' +
+        '<p class="small muted" style="text-align:center;margin-top:26px">Lapis · by Astrea</p>' +
       '</main>';
     U.$('[data-mode]').onchange = (e) => { UI.setMode(e.target.value); UI.toast(UI.field() ? 'Field mode on this device' : 'Office mode on this device'); if (L.side) L.side.render(); };
     U.$('[data-switch]').onclick = async () => { await S.signOut(); location.hash = '#/signin'; };
     U.$('[data-box-browse]').onclick = () => L.box.browse('/');
     // files still waiting to go up (no signal yet)
     L.send.pending().then((n) => { const el = U.$('[data-outbox]'); if (el && n) el.textContent = U.plural(n, 'file') + ' waiting to go up' + (L.box.online() ? '' : ' when there’s signal') + '.'; });
-    U.$('[data-reset]').onclick = async () => {
-      if (!(await UI.confirm('Reset the demo?', 'All demo projects, photos and changes on this device go back to the start.', 'Reset', true))) return;
-      await S.resetDemo(); UI.toast('Demo reset'); location.hash = '#/signin';
-    };
   }
 
   function profile() {

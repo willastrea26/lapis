@@ -9,15 +9,23 @@
   const urls = new Map();
   const pending = new Map();
 
+  // what's on the device: 1 = the demo (sample people and projects), 2 = real use (starts empty)
+  const DATA_VERSION = 2;
   async function seed() {
     const d = L.demo.build();
     for (const t of TABLES) await DB.putMany(t, d[t] || []);
     await DB.put('meta', true, 'seeded');
+    await DB.put('meta', DATA_VERSION, 'data-version');
   }
   async function load() { for (const t of TABLES) S.data[t] = await DB.getAll(t); }
 
   S.init = async function () {
-    if (!(await DB.get('meta', 'seeded'))) await seed();
+    // a new device, or one still holding the demo: start clean (the demo's projects, people, photos and pretend Dropbox go)
+    if ((await DB.get('meta', 'data-version')) !== DATA_VERSION) {
+      await DB.clearAll();
+      try { localStorage.removeItem('lapis.box.last'); sessionStorage.removeItem('lapis.jobsFilter'); } catch (e) { /* not stored */ }
+      await seed();
+    }
     await load();
     S.session = (await DB.get('meta', 'session')) || null;
     if (S.session && !S.get('profiles', S.session.user_id)) S.session = null;

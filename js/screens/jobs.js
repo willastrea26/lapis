@@ -124,7 +124,8 @@
         return true;
       });
       body.innerHTML = jobs.length ? jobs.map((j, i) => jobRow(S, j, i, animate)).join('')
-        : UI.empty('art:pipes-a', 'No projects here', q ? 'Try a different search.' : 'Nothing matches this filter yet.');
+        : !all.length ? UI.empty('art:pipes-a', 'No projects yet', 'Set one up with New project, here or on the iPad.')
+          : UI.empty('art:pipes-a', 'No projects here', q ? 'Try a different search.' : 'Nothing matches this filter yet.');
       UI.hydrate(body);
     };
     const setFilter = (f) => {

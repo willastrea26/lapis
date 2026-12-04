@@ -5,7 +5,7 @@
    one file when Lapis opens; the new version saves itself in the background and waits. The app then shows
    "New version ready" (tap to switch), or switches by itself the next time Lapis is opened.
    Only Lapis's own files are touched; anything from another site goes straight through. */
-const CACHE = 'lapis-app-v109';
+const CACHE = 'lapis-app-v110';
 const FILES = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
   'js/util.js', 'js/db.js', 'js/images.js', 'js/demo-data.js', 'js/store.js', 'js/box.js', 'js/ui.js', 'js/plans.js', 'js/map.js', 'js/weather.js', 'js/pdf.js', 'js/send.js', 'js/side.js',
