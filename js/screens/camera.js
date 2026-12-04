@@ -24,7 +24,7 @@
           '<p>Use your device’s camera instead, or add photos you already have with the library button. Each photo comes straight back here, filed to the location above.</p>' +
           '<label class="btn btn-primary">' + UI.icon.camera + 'Open camera<input type="file" accept="image/*" capture="environment" hidden data-native></label></div></div>' +
         '<div class="cam-flash"></div>' +
-        '<div class="cam-top"><button class="icon-btn" data-back="#/job/' + jobId + '/photos" aria-label="Close camera">' + UI.icon.close + '</button>' +
+        '<div class="cam-top"><button class="icon-btn" data-back="#/job/' + jobId + (UI.field() ? '' : '/photos') + '" aria-label="Close camera">' + UI.icon.close + '</button>' +
           '<div class="cam-loc"><button class="loc-chip" data-loc>' + UI.icon.pin + '<span class="loc-name"></span>' + UI.icon.down + '</button></div>' +
           '<span class="cam-count"></span></div>' +
         '<div class="cam-bottom">' +

@@ -2,6 +2,7 @@
 (async function (L) {
   'use strict';
   L.view = document.getElementById('app');
+  document.body.dataset.mode = L.UI.mode(); // field (iPad, phone) or office (computer): see UI.mode
 
   // back buttons: data-back="#/somewhere" or "history"; install buttons: data-install
   document.addEventListener('click', (e) => {

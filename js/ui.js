@@ -69,7 +69,22 @@
   UI.LAMBDA = 'M38.605,0.004C35.953,0.004 34.109,1.383 32.957,4.035L0.574,81.36C0.113,82.399 0,83.321 0,84.012C0,85.739 0.461,87.121 1.613,88.274C2.766,89.426 4.148,90.004 5.879,90.004C7.031,90.004 8.066,89.774 9.105,89.082C10.027,88.391 10.832,87.582 11.41,86.317L38.836,19.246L65.801,86.317C66.145,87.469 66.953,88.391 67.988,89.082C69.027,89.774 70.062,90.004 71.332,90.004C72.945,90.004 74.441,89.426 75.594,88.274C76.746,87.121 77.324,85.739 77.324,84.125C77.324,83.434 77.094,82.629 76.746,81.59L44.25,4.031C43.211,1.383 41.371,0 38.605,0Z';
 
   // ---------- small pieces ----------
-  const STATUS = { draft: 'Draft', on_site: 'On site', in_review: 'In review', approved: 'Approved', issued: 'Issued', archived: 'Archived' };
+  // ---------- field or office: the device decides how Lapis works ----------
+  // Field (iPad and phone): your jobs, the camera, comments, Send to office, and a quick add for an unplanned job.
+  // Office (computer): set up jobs, review, make and issue reports. Settings can override it on this device ("lapis.mode").
+  UI.touchDevice = () => {
+    const mm = (q) => !!(window.matchMedia && window.matchMedia(q).matches);
+    const ua = navigator.userAgent || '';
+    return mm('(pointer: coarse)') || /iPad|iPhone|Android/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  };
+  UI.modeSetting = () => { try { return localStorage.getItem('lapis.mode') || 'auto'; } catch (e) { return 'auto'; } };
+  UI.mode = () => { const s = UI.modeSetting(); return s === 'field' || s === 'office' ? s : UI.touchDevice() ? 'field' : 'office'; };
+  UI.field = () => UI.mode() === 'field';
+  // directions to a site in the device's maps app (Apple Maps on an iPad; it hands over to Google Maps elsewhere)
+  UI.directions = (j) => 'https://maps.apple.com/?daddr=' + encodeURIComponent(j.latitude != null && j.longitude != null ? j.latitude + ',' + j.longitude : [j.address, j.suburb, j.state, j.postcode].filter(Boolean).join(', '));
+  UI.setMode = (s) => { try { if (s === 'auto') localStorage.removeItem('lapis.mode'); else localStorage.setItem('lapis.mode', s); } catch (e) { /* not remembered */ } document.body.dataset.mode = UI.mode(); };
+
+  const STATUS = { draft: 'Ready for site', on_site: 'On site', field_done: 'Field complete', in_review: 'In review', approved: 'Approved', issued: 'Issued', archived: 'Archived' };
   UI.statusLabel = (s) => STATUS[s] || s;
   UI.badge = (s) => '<span class="badge badge-' + U.esc(s) + '">' + U.esc(UI.statusLabel(s)) + '</span>';
   // where a project lives: archived ones sit under Archived projects, so their breadcrumbs and back arrows lead there

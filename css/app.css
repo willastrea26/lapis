@@ -256,7 +256,7 @@ body[data-screen="signin"] .app { background: var(--blue); }
 .jhead-kind { display: none; } /* desktop only: the survey kind starts the strip under the header row */
 .tabs-bar, .jhead-actions { display: none; } /* wide screens only: tabs on the title row, buttons in the strip (see 1280px) */
 .tb-acts { display: contents; }
-.stages { list-style: none; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); margin: 22px 0 0; padding: 0; }
+.stages { list-style: none; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); margin: 22px 0 0; padding: 0; }
 .stages li { position: relative; padding-top: 28px; font-size: 12.5px; color: var(--muted); }
 .stages li::before { content: ""; position: absolute; top: 10px; left: 24px; right: 4px; height: 2px; border-radius: 2px; background: var(--line); }
 .stages li:last-child::before { display: none; }
@@ -1381,3 +1381,102 @@ button.list-item:last-child { border-bottom: 0; }
   .rp { box-shadow: none !important; break-after: page; page-break-after: always; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .rp:last-child { break-after: auto; page-break-after: auto; }
 }
+
+/* ===================== field mode (iPad and phone): My jobs, the job as fieldwork, quick add ===================== */
+.btn-navy { background: var(--navy); color: #fff; }
+.badge-field_done { background: #E3FBF4; color: var(--green-ink); }
+.dot-field_done { background: #00C896; }
+.s-field_done { color: var(--green-ink); }
+.side .dot-field_done { background: var(--green); }
+@media (min-width: 768px) { body.has-side .s-field_done { --sbg: #E3FBF4; } }
+.flag { display: inline-flex; align-items: center; height: 26px; padding: 0 10px; border-radius: 99px; background: var(--amber-50); color: var(--amber-ink); font-size: 12.5px; font-weight: 500; white-space: nowrap; }
+.setup-note { align-items: center; margin-bottom: 16px; } .setup-note .btn { flex: none; }
+
+body[data-mode="field"]:is([data-screen="fhome"], [data-screen="fjob"]) .app { background: var(--canvas); }
+@media (min-width: 700px) { body[data-mode="field"] { --app-w: 1120px; } }
+.fpage { padding-top: 18px; padding-bottom: calc(96px + var(--safe-b)); }
+
+/* My jobs: the blue header with Quick add, then sections of big job cards */
+.fhome-bar-acts { display: flex; align-items: center; gap: 10px; }
+.fh-add { display: inline-flex; align-items: center; gap: 6px; height: 40px; padding: 0 14px 0 11px; border-radius: 99px; border: 1px solid rgba(255,255,255,.5);
+  background: rgba(255,255,255,.14); color: #fff; font: inherit; font-size: 14.5px; font-weight: 500; cursor: pointer; }
+.fh-add .ic { width: 18px; height: 18px; }
+.fsec + .fsec { margin-top: 26px; }
+.fsec-title { display: flex; align-items: center; gap: 8px; margin: 0 2px 12px; font-size: 19px; font-weight: 500; letter-spacing: -0.02em; color: var(--navy); }
+.fsec-title .n { min-width: 24px; padding: 1px 8px; border-radius: 99px; background: var(--blue); color: #fff; font-size: 12.5px; text-align: center; }
+.fsec-empty { margin: 0; padding: 18px; border-radius: 16px; background: rgba(255,255,255,.7); color: var(--muted); }
+.fcards { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+@media (min-width: 700px) { .fcards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (min-width: 1100px) { .fcards { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.fcard { display: flex; flex-direction: column; overflow: hidden; border-radius: 20px; background: #fff; box-shadow: var(--lift); }
+.fcard-photo { position: relative; display: block; aspect-ratio: 16 / 9; overflow: hidden; background: var(--blue-50); }
+.fcard-photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.fcard-photo .art-box { position: absolute; inset: 0; } .fcard-photo .art-box img { object-fit: contain; padding: 12px; }
+.fcard-body { display: flex; flex-direction: column; gap: 10px; flex: 1; padding: 14px 16px 16px; }
+.fcard-link { display: flex; flex-direction: column; color: inherit; text-decoration: none; }
+.fcard-no { font-size: 12.5px; font-weight: 500; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
+.fcard-title { margin-top: 3px; font-size: 20px; line-height: 1.2; font-weight: 500; letter-spacing: -0.03em; color: var(--navy); }
+.fcard-sub { margin-top: 2px; font-size: 14px; color: var(--muted); }
+.fcard-meta, .fjob-sub { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+:is(.fcard, .fjob) .jt-status { position: static; height: 28px; padding: 0 11px; background: #F1F5FB; box-shadow: none; font-size: 13px; }
+.fcard-prog { display: flex; flex-direction: column; gap: 6px; }
+.fcard-prog small { font-size: 13px; color: var(--muted); }
+.bar.done i { background: var(--green); }
+.fcard-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: auto; padding-top: 4px; }
+.fcard-acts .btn { flex: 1 1 auto; min-height: 48px; padding: 0 14px; }
+
+/* the job: a card with the photo, where it stands, three numbers and the next steps; then the tabs */
+.fjob { display: grid; grid-template-columns: minmax(0, 1fr); margin: 14px 16px 0; overflow: hidden; border-radius: 22px; background: #fff; box-shadow: var(--lift); }
+.fjob-photo { position: relative; aspect-ratio: 16 / 8; overflow: hidden; background: var(--blue-50); }
+.fjob-photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.fjob-photo .art-box { position: absolute; inset: 0; } .fjob-photo .art-box img { object-fit: contain; padding: 14px; }
+.fjob-main { display: flex; flex-direction: column; gap: 12px; padding: 16px 18px 18px; }
+.fjob-title { margin: -6px 0 0; font-size: 26px; line-height: 1.15; font-weight: 500; letter-spacing: -0.035em; color: var(--navy); }
+.fjob-sub { color: var(--muted); font-size: 14.5px; }
+.fjob-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border: 1px solid var(--line); border-radius: 16px; }
+.fjob-stats > div { display: flex; flex-direction: column; gap: 2px; padding: 10px 14px; }
+.fjob-stats > div + div { border-left: 1px solid var(--line); }
+.fjob-stats b { font-size: 28px; line-height: 1.05; font-weight: 500; letter-spacing: -0.04em; color: var(--navy); font-variant-numeric: tabular-nums; }
+.fjob-stats b small { font-size: 16px; color: var(--muted); letter-spacing: 0; }
+.fjob-stats span { font-size: 12.5px; color: var(--muted); }
+.fjob-stats .todo b { color: var(--amber-ink); }
+.fjob-acts { display: flex; flex-wrap: wrap; gap: 10px; }
+.fjob-acts .btn { flex: 1 1 auto; min-height: 52px; font-size: 16px; }
+.fjob-acts .btn-sm { min-height: 52px; padding: 0 18px; font-size: 16px; }
+.fjob-note { margin: 0; color: var(--muted); font-size: 14.5px; }
+@media (min-width: 700px) {
+  .fjob { grid-template-columns: minmax(0, 38%) minmax(0, 1fr); margin: 18px 24px 0; }
+  .fjob-photo { aspect-ratio: auto; min-height: 100%; }
+  .fjob-main { padding: 20px 24px 22px; }
+  .fjob-title { font-size: 30px; }
+}
+.ftabs-job { margin-top: 8px; }
+.ftabs-job .n { margin-left: 6px; font-size: 12px; color: var(--muted); font-weight: 500; }
+
+/* the location checklist: tap a location to shoot there */
+.floc-area + .floc-area { margin-top: 18px; }
+.floc-area h3 { margin: 0 4px 8px; }
+.floc-list { overflow: hidden; border-radius: 18px; background: #fff; box-shadow: var(--lift); }
+.floc { display: grid; grid-template-columns: 30px minmax(0, 1fr) auto auto; align-items: center; gap: 14px; width: 100%; min-height: 72px; padding: 12px 14px 12px 16px;
+  border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.floc + .floc { border-top: 1px solid var(--line); }
+button.floc:active { background: var(--blue-50); }
+.floc-tick { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; border: 2px solid #C9D6E8; }
+.floc.is-done .floc-tick { border-color: var(--green); background: var(--green); color: var(--navy); }
+.floc.is-done .floc-tick .ic { width: 16px; height: 16px; }
+.floc.is-part .floc-tick { border-color: var(--amber); }
+.floc.is-part .floc-tick i { width: 12px; height: 12px; border-radius: 50%; background: var(--amber); }
+.floc-text { display: flex; flex-direction: column; min-width: 0; }
+.floc-text b { font-weight: 500; font-size: 16.5px; color: var(--navy); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.floc-text small { margin-top: 2px; font-size: 13.5px; color: var(--muted); }
+.floc.is-part .floc-text small { color: var(--amber-ink); }
+.floc-thumbs { display: flex; }
+.floc-thumbs img { width: 46px; height: 46px; border-radius: 10px; object-fit: cover; background: var(--blue-50); box-shadow: 0 0 0 2px #fff; }
+.floc-thumbs img + img { margin-left: -12px; }
+.floc-go { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: var(--blue-50); color: var(--blue); }
+.floc-go .ic { width: 21px; height: 21px; }
+.floc-add { margin-top: 16px; }
+@media (max-width: 480px) { .floc-thumbs img:nth-child(n+2) { display: none; } }
+
+/* quick add */
+.qa-here { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: -4px 0 14px; }

@@ -25,6 +25,12 @@
           '<a class="list-item" href="#/settings/definitions">' + UI.icon.doc + '<span class="grow"><span class="title">Report definitions</span><div class="meta">Definitions and AS 4349 terms from the 2026 template</div></span>' + UI.icon.chevron + '</a>' +
           (UI.install.installed() ? '' : '<button class="list-item" data-install>' + UI.icon.phone + '<span class="grow"><span class="title">Install Lapis on this device</span><div class="meta">iPad, phone or computer. Opens full screen and works offline.</div></span>' + UI.icon.chevron + '</button>') +
         '</div>' +
+        // field or office on this device (normally automatic: iPad and phone are Field, a computer is Office)
+        '<div class="label-caps form-section">This device</div>' +
+        '<div class="card"><label class="field" style="margin:0"><span>How Lapis works here</span><select data-mode>' +
+          [['auto', 'Automatic (' + (UI.touchDevice() ? 'Field' : 'Office') + ' on this device)'], ['field', 'Field: my jobs, camera, Send to office'], ['office', 'Office: set up jobs, review and reports']]
+            .map((o) => '<option value="' + o[0] + '"' + (UI.modeSetting() === o[0] ? ' selected' : '') + '>' + o[1] + '</option>').join('') + '</select></label>' +
+          '<p class="small muted" style="margin:8px 0 0">Field is for the iPad on site. Office is for setting up jobs, reviewing and making reports on a computer.</p></div>' +
         '<div class="label-caps form-section">Demo</div>' +
         '<div class="notice">' + UI.icon.info + '<div>This is the demo. Data stays on this device until Supabase is connected. Switch person to see what each role can do.</div></div>' +
         '<div class="list" style="margin-top:12px">' +
@@ -33,6 +39,7 @@
         '</div>' +
         '<p class="small muted" style="text-align:center;margin-top:26px">Lapis demo · by Astrea</p>' +
       '</main>';
+    U.$('[data-mode]').onchange = (e) => { UI.setMode(e.target.value); UI.toast(UI.field() ? 'Field mode on this device' : 'Office mode on this device'); if (L.side) L.side.render(); };
     U.$('[data-switch]').onclick = async () => { await S.signOut(); location.hash = '#/signin'; };
     U.$('[data-reset]').onclick = async () => {
       if (!(await UI.confirm('Reset the demo?', 'All demo projects, photos and changes on this device go back to the start.', 'Reset', true))) return;

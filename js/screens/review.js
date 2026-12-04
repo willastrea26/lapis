@@ -55,10 +55,14 @@
           '<div class="h-medium">' + (st.todo ? st.todo + ' still to do' : 'All photos commented') + '</div>' +
           '<p class="muted">' + (st.todo ? 'You skipped some. They stay in the queue for later.' : 'Every photo in ' + U.esc(job.job_number) + ' has a comment.') + '</p>' +
           '<div class="stack" style="max-width:340px;margin:20px auto 0">' +
-            (job.status === 'on_site' && !st.todo && S.canEditJob(job) ? '<button class="btn btn-primary btn-block" data-send>' + UI.icon.send + 'Send for review</button>' : '') +
+            (['on_site', 'field_done'].includes(job.status) && !st.todo && S.canEditJob(job) && !(UI.field() && job.status === 'field_done') ? '<button class="btn btn-primary btn-block" data-send>' + UI.icon.send + (UI.field() ? 'Send to office' : 'Send for review') + '</button>' : '') +
             '<a class="btn btn-ghost btn-block" href="#/job/' + jobId + '/photos">Back to the project</a></div></div></main>';
       const send = U.$('[data-send]');
-      if (send) send.onclick = async () => { job.status = 'in_review'; await S.save('jobs', job); UI.toast('Sent for review'); location.hash = '#/job/' + jobId; };
+      if (send) send.onclick = async () => {
+        if (UI.field()) { await L.screens.sendToOffice(job); return; } // iPad: back to the office (it checks nothing's been missed)
+        if (job.needs_setup) { UI.toast('Finish the setup first (Details tab)'); location.hash = '#/job/' + jobId + '/details'; return; }
+        job.status = 'in_review'; await S.save('jobs', job); UI.toast('Sent for review'); location.hash = '#/job/' + jobId;
+      };
     };
 
     // keyboard: Ctrl+Enter (⌘+Enter on a Mac) = Save and next

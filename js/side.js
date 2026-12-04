@@ -14,7 +14,7 @@
     const bar = document.getElementById('appbar');
     if (!el) return;
     const S = L.store;
-    const show = !!(S.session && S.me()) && !FULL_SCREEN.includes(document.body.dataset.screen || '');
+    const show = !!(S.session && S.me()) && !UI.field() && !FULL_SCREEN.includes(document.body.dataset.screen || ''); // field mode (iPad, phone) has no side panel
     document.body.classList.toggle('has-side', show);
     if (!show) return;
 
