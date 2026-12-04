@@ -1393,7 +1393,7 @@ button.list-item:last-child { border-bottom: 0; }
 .setup-note { align-items: center; margin-bottom: 16px; } .setup-note .btn { flex: none; }
 
 body[data-mode="field"]:is([data-screen="fhome"], [data-screen="fjob"]) .app { background: var(--canvas); }
-@media (min-width: 700px) { body[data-mode="field"] { --app-w: 1120px; } }
+@media (min-width: 700px) { body[data-mode="field"] { --app-w: 100vw; } } /* the iPad: edge to edge, whatever its size or way up */
 .fpage { padding-top: 18px; padding-bottom: calc(96px + var(--safe-b)); }
 
 /* My jobs: the blue header with Quick add, then sections of big job cards */
