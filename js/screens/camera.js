@@ -16,9 +16,12 @@
     let stream = null, watchId = null, gps = null, last = null, busy = false;
 
     const std = S.phrases('standard');
+    const BF = L.before, linked = BF.linked(job) && BF.list(job).length > 0;
     L.view.innerHTML =
       '<div class="cam">' +
         '<video class="cam-video" playsinline muted autoplay></video>' +
+        // post-construction: the before photo laid over the camera, to line the shot up with it
+        (linked ? '<img class="cam-ghost" alt="" hidden>' : '') +
         '<div class="cam-fallback" hidden><div>' + UI.icon.camera.replace('class="ic"', 'class="ic" style="width:46px;height:46px"') +
           '<div class="h-small" style="margin-top:8px">Live camera not available here</div>' +
           '<p>Use your device’s camera instead, or add photos you already have with the library button. Each photo comes straight back here, filed to the location above.</p>' +
@@ -27,12 +30,18 @@
         '<div class="cam-top"><button class="icon-btn" data-back="#/job/' + jobId + (UI.field() ? '' : '/photos') + '" aria-label="Close camera">' + UI.icon.close + '</button>' +
           '<div class="cam-loc"><button class="loc-chip" data-loc>' + UI.icon.pin + '<span class="loc-name"></span>' + UI.icon.down + '</button></div>' +
           '<span class="cam-count"></span></div>' +
+        // post-construction: this location's before photo (the next one not taken again yet), to shoot from the same spot
+        (linked ? '<div class="cam-before" hidden><button type="button" class="cam-before-pic" data-ghost aria-label="Lay the before photo over the camera"><img alt=""><span class="n"></span></button>' +
+          '<div class="cam-before-txt"><b>Before</b><small></small><button type="button" class="cam-ghost-btn" data-ghost>Overlay off</button></div>' +
+          '<div class="cam-before-nav"><button type="button" class="icon-btn" data-bmove="-1" aria-label="Previous before photo">' + UI.icon.left + '</button>' +
+            '<button type="button" class="icon-btn" data-bmove="1" aria-label="Next before photo">' + UI.icon.right + '</button></div></div>' : '') +
         '<div class="cam-bottom">' +
           '<div class="cam-last-text"><span class="muted-w">Pick the location, then shoot. Comment as you go or later.</span></div>' +
           '<div class="cam-quick">' +
             '<button class="chip" data-comment>' + UI.icon.mic.replace('class="ic"', 'class="ic" style="width:18px;height:18px;margin-right:6px"') + 'Comment</button>' +
             std.slice(0, 2).map((p) => '<button class="chip" data-std="' + U.esc(p.text) + '"></button>').join('') +
             '<button class="chip" data-same>Same as last</button>' +
+            '<button class="chip" data-markup>' + UI.icon.pen.replace('class="ic"', 'class="ic" style="width:18px;height:18px;margin-right:6px"') + 'Mark up</button>' +
             (L.plans.forJob(jobId).length ? '<button class="chip" data-pinplan>' + UI.icon.pin.replace('class="ic"', 'class="ic" style="width:18px;height:18px;margin-right:6px"') + 'Pin on plan</button>' : '') +
           '</div>' +
           '<div class="cam-controls"><div class="left"><button class="cam-thumb" data-open aria-label="Open last photo" hidden><img alt=""></button></div>' +
@@ -54,6 +63,27 @@
       countEl.textContent = S.photos(jobId).length;
       root.querySelectorAll('[data-std]').forEach((b) => { b.textContent = b.getAttribute('data-std').replace('{location}', U.lowerFirst(locName())); });
     };
+
+    // the before photo for this location: the next one not taken again yet (‹ › to choose another); the overlay is remembered
+    let before = linked ? BF.nextFor(job, locId) : null;
+    let ghost = sessionStorage.getItem('lapis.ghost') === '1';
+    const paintBefore = async () => {
+      if (!linked) return;
+      const box = root.querySelector('.cam-before'), gimg = root.querySelector('.cam-ghost');
+      const list = BF.forLoc(job, locId);
+      box.hidden = !before;
+      gimg.hidden = !before || !ghost;
+      root.querySelectorAll('[data-ghost]').forEach((b) => b.classList.toggle('on', ghost));
+      root.querySelector('.cam-ghost-btn').textContent = ghost ? 'Overlay on' : 'Overlay off';
+      if (!before) return;
+      const done = S.photos(jobId).filter((p) => p.pre_id && list.some((b) => b.id === p.pre_id)).length;
+      box.querySelector('.n').textContent = before.n;
+      box.querySelector('small').textContent = 'Photo ' + before.n + ' · ' + done + ' of ' + list.length + ' here taken again';
+      box.querySelector('.cam-before-nav').hidden = list.length < 2;
+      const u = await BF.url(job, before);
+      if (u) { box.querySelector('img').src = u; gimg.src = u; }
+    };
+    paintBefore();
     const paintLast = async () => {
       if (!last) return;
       const n = S.reportOrder(jobId).findIndex((p) => p.id === last.id) + 1;
@@ -85,6 +115,7 @@
     // where: the position to record; by default this device's position right now (the photo was just taken here)
     async function addBlob(blob, where) {
       last = await S.addPhoto({ jobId, locationId: locId, blob, gps: where === undefined ? gps : where });
+      if (before) { last.pre_id = before.id; await S.save('photos', last); before = BF.nextFor(job, locId, before.id); paintBefore(); } // matched to the before photo shown
       await L.plans.carry(last); // same spot as the last pinned photo in this location, so it's one tap per location
       if (job.status === 'draft') { job.status = 'on_site'; await S.save('jobs', job); }
       paint(); paintLast();
@@ -141,6 +172,18 @@
 
     root.addEventListener('click', async (e) => {
       if (e.target.closest('[data-shoot]')) return shoot();
+      if (e.target.closest('[data-ghost]')) { ghost = !ghost; sessionStorage.setItem('lapis.ghost', ghost ? '1' : '0'); return paintBefore(); }
+      const mv = e.target.closest('[data-bmove]');
+      if (mv && before) {
+        const list = BF.forLoc(job, locId), k = list.findIndex((b) => b.id === before.id);
+        before = list[(k + Number(mv.getAttribute('data-bmove')) + list.length) % list.length];
+        return paintBefore();
+      }
+      if (e.target.closest('[data-markup]')) {
+        if (!last) { UI.toast('Take a photo first'); return; }
+        if (await L.markup.open(last)) paintLast();
+        return;
+      }
       if (e.target.closest('[data-pinplan]')) return openPin();
       if (e.target.closest('[data-open]') && last) { location.hash = '#/photo/' + last.id; return; }
       if (e.target.closest('[data-comment]')) return openComposer();
@@ -154,7 +197,7 @@
       }
       if (e.target.closest('[data-loc]')) {
         const id = await UI.pickLocation(jobId, locId);
-        if (id !== undefined) { locId = id; sessionStorage.setItem(key, id || ''); paint(); UI.toast('Now shooting: ' + locName()); }
+        if (id !== undefined) { locId = id; sessionStorage.setItem(key, id || ''); paint(); UI.toast('Now shooting: ' + locName()); if (linked) { before = BF.nextFor(job, locId); paintBefore(); } }
       }
     });
     root.addEventListener('change', (e) => {

@@ -3,8 +3,8 @@
   'use strict';
   const U = L.U, UI = L.UI;
 
-  // finished projects are archived, so they're under Archived projects rather than a tab here
-  const FILTERS = [['all', 'All'], ['mine', 'Mine'], ['on_site', 'On site'], ['field_done', 'Sent to office'], ['in_review', 'In review']];
+  // the last tab lists the archived projects (finished, tidied off the others); the rest leave them out
+  const FILTERS = [['all', 'All'], ['mine', 'Mine'], ['on_site', 'On site'], ['field_done', 'Sent to office'], ['in_review', 'In review'], ['archived', 'Archived']];
 
   const KIND = (j) => (j.report_kind === 'post_construction' ? 'Post-construction' : 'Pre-construction');
   // desktop: faint blue survey contours behind the cards, in three layers that take turns to brighten (styled by .bg-contours)
@@ -75,10 +75,9 @@
       ['blue', onSite.length, 'On site', 'data-f="on_site"', onSite.length ? U.plural(taken, 'photo') + ' taken so far' : 'No projects on site', false],
       ['amber', sentIn, 'Sent to office', 'data-f="field_done"', sentIn ? 'Ready to review' : reviewing ? U.plural(reviewing, 'project') + ' in review' : 'Nothing waiting', !!sentIn && S.can('edit')],
       ['green', todo, 'Photos to comment', todoJob ? 'data-go="#/job/' + todoJob.id + '/review"' : 'data-f="on_site"', todo ? 'Across ' + U.plural(todoJobs, 'project') : 'All caught up', !!todo && !!todoJob],
-      ['navy', archived.length, finishedMonth ? 'Archived · ' + finishedMonth + ' this month' : 'Archived', 'data-go="#/jobs/archived"', 'Finished reports', false],
+      ['navy', archived.length, finishedMonth ? 'Archived · ' + finishedMonth + ' this month' : 'Archived', 'data-f="archived"', 'Finished reports', false],
     ];
-    const counts = { all: all.length, mine: all.filter(mine).length, on_site: count(['on_site']), field_done: sentIn, in_review: reviewing };
-    const nArch = archived.length;
+    const counts = { all: all.length, mine: all.filter(mine).length, on_site: count(['on_site']), field_done: sentIn, in_review: reviewing, archived: archived.length };
 
     L.view.innerHTML = CONTOURS +
       '<header class="mhead"><div class="mhead-bar">' + UI.brand({ cls: 'mhead-brand' }) +
@@ -104,17 +103,16 @@
         '<section class="jobs-card"><div class="filters"><h2 class="card-title">All projects</h2><nav class="ftabs" role="tablist">' + FILTERS.map((f) => '<button data-f="' + f[0] + '"' + (f[0] === filter ? ' class="on"' : '') + '>' + f[1] +
             '<span class="n">' + counts[f[0]] + '</span></button>').join('') + '</nav>' +
           '<div class="search">' + UI.icon.search + '<input type="search" placeholder="Search projects" aria-label="Search projects by number, address or client"></div></div>' +
-        '<div class="jt"><div class="jt-head"><span></span><span>Site</span><span>Status</span><span>Photos commented</span><span>Team</span><span>Updated</span><span></span></div>' +
+        '<div class="jt"><div class="jt-head"><span></span><span>Site</span><span>Status</span><span>Photos commented</span><span>Team</span><span data-when>' + (filter === 'archived' ? 'Archived' : 'Updated') + '</span><span></span></div>' +
           '<div class="jt-body"></div></div>' +
-          // the way to Archived projects on every device (the desktop side panel has it too)
-          (nArch ? '<a class="arch-link" href="#/jobs/archived">' + UI.icon.archive + '<span class="grow">Archived projects</span><span class="n">' + nArch + '</span>' + UI.icon.chevron + '</a>' : '') +
         '</section>' +
       '</main>' +
       (S.can('edit') ? '<a class="fab fab-new" href="#/jobs/new">' + UI.icon.plus + '<span>New project</span></a>' : '');
 
     const body = U.$('.jt-body');
     const render = (animate) => {
-      const jobs = all.filter((j) => {
+      const arch = filter === 'archived';
+      const jobs = (arch ? archived : all).filter((j) => {
         if (filter === 'mine' && !mine(j)) return false;
         if (['on_site', 'field_done', 'in_review'].includes(filter) && (j.status === 'approved' ? 'in_review' : j.status) !== filter) return false;
         if (q) {
@@ -123,7 +121,9 @@
         }
         return true;
       });
-      body.innerHTML = jobs.length ? jobs.map((j, i) => jobRow(S, j, i, animate)).join('')
+      body.innerHTML = jobs.length ? jobs.map((j, i) => jobRow(S, j, i, animate, arch)).join('')
+        : arch ? (archived.length ? UI.empty('art:pipes-a', 'No archived projects match', 'Try a different search.')
+          : UI.empty('art:pipes-a', 'No archived projects', 'Projects come here when you finish and archive them. Their final report and photos stay in Dropbox.'))
         : !all.length ? UI.empty('art:pipes-a', 'No projects yet', 'Set one up with New project, here or on the iPad. A job sent from the iPad comes in with Open project: choose its zip in the Dropbox folder.',
           S.can('edit') ? '<button type="button" class="btn btn-blue" data-open-project>' + UI.icon.folder + 'Open project</button>' : '')
           : UI.empty('art:pipes-a', 'No projects here', q ? 'Try a different search.' : 'Nothing matches this filter yet.');
@@ -133,6 +133,7 @@
       filter = f; sessionStorage.setItem('lapis.jobsFilter', filter);
       U.$$('.ftabs button').forEach((x) => x.classList.toggle('on', x.getAttribute('data-f') === f));
       U.$$('.tally-item').forEach((x) => x.classList.toggle('on', x.getAttribute('data-f') === f && f !== 'all'));
+      U.$('[data-when]').textContent = f === 'archived' ? 'Archived' : 'Updated'; // when it was archived, or last changed
       render(false);
     };
     render(true);
@@ -158,31 +159,10 @@
     }));
   };
 
-  // ---------- archived projects: finished projects tidied off the Projects list. Nothing is deleted; open one to restore it ----------
+  // ---------- #/jobs/archived (older links, and the way back from an archived project): Projects, open at the Archived tab ----------
   L.screens.archived = function () {
-    const S = L.store;
-    const list = S.archivedJobs();
-    let q = '';
-    document.body.dataset.screen = 'jobs'; // the same grey page and white card as Projects on desktop
-    L.view.innerHTML = CONTOURS + UI.topbar({ title: 'Archived projects', sub: U.plural(list.length, 'project'), back: '#/jobs', path: [['Projects', '#/jobs']] }) +
-      '<main class="page dash">' +
-        // with nothing archived yet, the card holds just the empty state (no intro, search or column heads)
-        '<section class="jobs-card arch-card">' + (list.length ? '<div class="filters"><p class="arch-intro">Finished projects. Their final reports and photos are in Dropbox. Open one to download its report or reopen it.</p>' +
-          '<div class="search keep">' + UI.icon.search + '<input type="search" placeholder="Search archived projects" aria-label="Search archived projects by number, address or client"></div></div>' : '') +
-          '<div class="jt">' + (list.length ? '<div class="jt-head"><span></span><span>Site</span><span>Status</span><span>Photos commented</span><span>Team</span><span>Archived</span><span></span></div>' : '') +
-          '<div class="jt-body"></div></div></section>' +
-      '</main>';
-    const body = U.$('.jt-body');
-    const render = (animate) => {
-      const jobs = list.filter((j) => !q || [j.job_number, j.title, j.address, j.suburb, j.client_name].join(' ').toLowerCase().includes(q));
-      body.innerHTML = jobs.length ? jobs.map((j, i) => jobRow(S, j, i, animate, true)).join('')
-        : list.length ? UI.empty('art:pipes-a', 'No archived projects match', 'Try a different search.')
-          : UI.empty('art:pipes-a', 'No archived projects', 'Projects come here when you finish and archive them. Their final report and photos stay in Dropbox.');
-      UI.hydrate(body);
-    };
-    render(true);
-    const box = U.$('.search input', L.view);
-    if (box) box.addEventListener('input', (e) => { q = e.target.value.trim().toLowerCase(); render(false); });
+    sessionStorage.setItem('lapis.jobsFilter', 'archived');
+    location.replace('#/jobs');
   };
 
   // ---------- new job ----------
@@ -203,6 +183,7 @@
     // four steps (on the iPad too); the progress is a survey laser fired from the instrument to each step's target
     const STEPS = [['job', 'Project'], ['site', 'Site'], ['plans', 'Plans'], ['locations', 'Locations']];
     const step = (body) => '<fieldset class="wiz-step" hidden>' + body + '</fieldset>';
+    const pres = L.before.candidates(null); // pre-construction surveys on this device a post-construction survey can be linked to
     document.body.dataset.screen = 'newjob'; // desktop: the light blue page with moving contours, the steps and form on a white card
     L.view.innerHTML = CONTOURS + UI.topbar({ title: 'New project', back: '#/jobs', path: [['Projects', '#/jobs']] }) +
       '<main class="page wiz-page"><div class="wiz">' +
@@ -214,6 +195,12 @@
         '<form id="nj" class="wiz-body" novalidate>' +
           step('<div class="two"><label class="field"><span>Project number</span><input name="job_number" value="' + U.esc(S.nextJobNumber()) + '" required></label>' +
             '<label class="field"><span>Survey</span><select name="report_kind"><option value="pre_construction">Pre-construction</option><option value="post_construction">Post-construction</option></select></label></div>' +
+            // post-construction: the earlier survey of the same property, whose photos become the before photos
+            '<div class="wiz-pre" data-pre-field hidden>' + (pres.length
+              ? '<label class="field"><span>Pre-construction survey</span><select name="pre_job"><option value="">Not linked</option>' +
+                  pres.map((j) => '<option value="' + j.id + '">' + U.esc(L.before.label(j)) + '</option>').join('') + '</select></label>' +
+                '<p class="small muted wiz-hint">Its address, client and locations fill in here, and its report photos come with the job as the before photos to match on site.</p>'
+              : '<p class="small muted wiz-hint">No pre-construction survey with photos on this device to link. You can link one later on the Details tab.</p>') + '</div>' +
             '<label class="field"><span>Site address</span><input name="address" placeholder="e.g. 12 Sample Street" required></label>' +
             '<div class="two"><label class="field"><span>Suburb</span><input name="suburb"></label>' +
             '<div class="two" style="gap:8px"><label class="field"><span>State</span><input name="state" value="NSW"></label><label class="field"><span>Postcode</span><input name="postcode" inputmode="numeric"></label></div></div>' +
@@ -237,7 +224,8 @@
     // the site box (js/map.js): once the address and suburb are in, it finds the site on a satellite map, lets you outline it,
     // and says how far it is from the office by road and how long the drive takes
     let siteInfo = {};
-    const sm = L.siteMap.mount(U.$('.smap-mount', f), {}, { editable: true, onChange: (x) => { siteInfo = x; } });
+    const mountSite = (from) => L.siteMap.mount(U.$('.smap-mount', f), from, { editable: true, onChange: (x) => { siteInfo = x; } });
+    let sm = mountSite({});
     const val = (n) => f.querySelector('[name="' + n + '"]').value;
     const findSite = () => sm.locate({ address: val('address'), suburb: val('suburb'), state: val('state'), postcode: val('postcode') });
     ['address', 'suburb', 'state', 'postcode'].forEach((n) => f.querySelector('[name="' + n + '"]').addEventListener('change', findSite));
@@ -282,10 +270,37 @@
     L.plans.bindDrop(f, (list) => { files = files.concat(list); showFiles(); });
     fileList.addEventListener('click', (e) => { const b = e.target.closest('[data-unfile]'); if (b) { files.splice(+b.getAttribute('data-unfile'), 1); showFiles(); } });
 
+    // post-construction, linked to a pre-construction survey: its site details fill in (only where nothing's been typed),
+    // its site box comes across, and its locations become the starting locations
+    const preField = U.$('[data-pre-field]', f), preSel = f.querySelector('[name="pre_job"]');
+    const linkedPre = () => (f.report_kind.value === 'post_construction' && preSel && preSel.value ? S.get('jobs', preSel.value) : null);
+    const SITE_KEYS = ['latitude', 'longitude', 'site_boundary', 'site_query', 'site_approx', 'travel_km', 'travel_min'];
+    const applyPre = () => {
+      const pre = linkedPre();
+      let opt = f.template.querySelector('option[value="pre"]');
+      if (!pre) { if (opt) { opt.remove(); if (!f.template.value) f.template.value = 'house'; } showLocs(); return; }
+      ['address', 'suburb', 'state', 'postcode', 'client_name', 'property_owner', 'works_description'].forEach((k) => {
+        const el = f.querySelector('[name="' + k + '"]');
+        if (el && pre[k] && (!el.value.trim() || (k === 'state' && el.value === 'NSW'))) el.value = pre[k];
+      });
+      ['survey_type', 'access'].forEach((k) => { if (pre[k]) f[k].value = pre[k]; });
+      if (pre.latitude != null) {
+        siteInfo = {}; SITE_KEYS.forEach((k) => { if (pre[k] != null) siteInfo[k] = pre[k]; });
+        sm.destroy(); sm = mountSite(Object.assign({}, siteInfo));
+      }
+      if (!opt) { opt = document.createElement('option'); opt.value = 'pre'; f.template.prepend(opt); }
+      opt.textContent = 'Same as ' + pre.job_number + ' (' + U.plural(S.locations(pre.id).length, 'location') + ')';
+      f.template.value = 'pre';
+      showLocs();
+    };
+    f.report_kind.addEventListener('change', () => { preField.hidden = f.report_kind.value !== 'post_construction'; applyPre(); });
+    if (preSel) preSel.addEventListener('change', applyPre);
+
     // starting locations: show what the chosen template adds
     const locBox = U.$('.wiz-locs', f);
     const showLocs = () => {
-      const locs = TEMPLATES[f.template.value].locs;
+      const pre = f.template.value === 'pre' ? linkedPre() : null;
+      const locs = pre ? S.locations(pre.id).map((l) => [l.area, l.name]) : (TEMPLATES[f.template.value] || TEMPLATES.none).locs;
       locBox.innerHTML = locs.length ? '<p class="small muted">' + U.plural(locs.length, 'location') + ' to start with. You can add more on site.</p>' +
         '<div class="wiz-loc-list">' + locs.map((l) => '<span>' + U.esc(l[1]) + '</span>').join('') + '</div>'
         : '<p class="small muted">No locations yet. Add them on site.</p>';
@@ -318,8 +333,13 @@
         created_by: S.me().id,
       }, siteInfo); // the site's position, outline and drive from the office (siteInfo, from the site box)
       const job = await S.save('jobs', row);
-      const locs = TEMPLATES[d.template].locs;
+      const locs = (TEMPLATES[d.template] || TEMPLATES.none).locs; // 'pre': the pre-construction survey's locations come with the link below
       for (let i = 0; i < locs.length; i++) await S.save('locations', { job_id: job.id, area: locs[i][0], name: locs[i][1], sort_order: i + 1 });
+      const pre = d.report_kind === 'post_construction' && d.pre_job ? S.get('jobs', d.pre_job) : null;
+      if (pre) {
+        try { await L.before.link(job, pre, (t) => { next.textContent = t + '…'; }); }
+        catch (err) { console.warn('Link', err); UI.toast('Couldn’t bring in the before photos. Link it again on the Details tab.'); }
+      }
       let tab = '';
       if (files.length) {
         next.textContent = 'Adding plans…';

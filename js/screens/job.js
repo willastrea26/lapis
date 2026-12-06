@@ -265,7 +265,7 @@
       tabLinks('tabs main-tabs') +
       // an archived project still opens as normal; this says so, with a way to bring it back to the Projects list
       (job.archived_at ? '<div class="arch-note">' + UI.icon.archive + '<span class="grow"><b>Archived</b> ' + U.esc(U.fmtDate(job.archived_at)) +
-        (job.status === 'issued' ? (job.saved_to ? '. The final report and photos are saved in ' + U.esc(job.saved_to) + '.' : '. Use Final report to save it into Dropbox.') : '. It’s kept, but not on your Projects list.') + '</span>' + (S.canArchive() ? '<button type="button" class="btn btn-ghost btn-sm" data-restore>' + (job.status === 'issued' ? 'Reopen' : 'Restore') + '</button>' : '') + '</div>' : '') +
+        (job.status === 'issued' ? (job.saved_to ? '. The final report and photos are saved in ' + U.esc(job.saved_to) + '.' : '. Use Final report to save it into Dropbox.') : '. It’s kept under the Archived tab on Projects.') + '</span>' + (S.canArchive() ? '<button type="button" class="btn btn-ghost btn-sm" data-restore>' + (job.status === 'issued' ? 'Reopen' : 'Restore') + '</button>' : '') + '</div>' : '') +
       '<main class="page" id="tab"></main>' +
       (canEdit && (tab === 'photos' || tab === 'locations') ? '<a class="fab" href="#/job/' + job.id + '/camera">' + UI.icon.camera + '<span>Take photos</span></a>' : '');
 
@@ -462,6 +462,12 @@
       '<label class="field"><span>Report by</span>' + who('report_by_id', job.report_by_id) + '</label>' +
       '<div class="label-caps form-section">Survey</div>' +
       '<label class="field"><span>Pre- or post-construction</span><select name="report_kind"' + dis + '><option value="pre_construction"' + (job.report_kind !== 'post_construction' ? ' selected' : '') + '>Pre-construction</option><option value="post_construction"' + (job.report_kind === 'post_construction' ? ' selected' : '') + '>Post-construction</option></select></label>' +
+      // post-construction: the pre-construction survey it's compared with (its report photos are this job's before photos)
+      '<div class="pre-link" data-pre-row' + (job.report_kind === 'post_construction' ? '' : ' hidden') + '>' + UI.icon.layers +
+        (job.pre ? '<div class="grow"><b>Compared with ' + U.esc(job.pre.job_number) + '</b><small>' + U.esc([job.pre.inspection_date ? 'Inspected ' + U.fmtDate(job.pre.inspection_date) : '', U.plural(L.before.list(job).length, 'before photo')].filter(Boolean).join(' · ')) + '</small></div>' +
+            (S.canEditJob(job) ? '<span class="pre-link-acts"><button type="button" class="btn btn-ghost btn-sm" data-pre-link>Change</button><button type="button" class="btn btn-ghost btn-sm" data-pre-unlink>Unlink</button></span>' : '')
+          : '<div class="grow"><b>Not linked to a pre-construction survey</b><small>Link one to bring in its photos as the before photos.</small></div>' +
+            (S.canEditJob(job) ? '<span class="pre-link-acts"><button type="button" class="btn btn-blue btn-sm" data-pre-link>Link</button></span>' : '')) + '</div>' +
       // tidy a finished project off the Projects list (nothing is deleted), or bring it back
       (S.canArchive() ? (job.archived_at
         ? '<button type="button" class="btn btn-ghost btn-block" data-restore style="margin-top:18px">' + UI.icon.archive + (job.status === 'issued' ? 'Reopen project' : 'Restore project') + '</button>'
@@ -496,9 +502,18 @@
     };
     form.addEventListener('input', save);
     form.addEventListener('change', save);
+    const preRow = form.querySelector('[data-pre-row]');
+    form.report_kind.addEventListener('change', () => { preRow.hidden = form.report_kind.value !== 'post_construction'; });
+    preRow.addEventListener('click', async (e) => {
+      if (e.target.closest('[data-pre-link]')) { await new Promise((r) => setTimeout(r, 420)); if (await L.before.linkSheet(job)) L.router.refresh(); return; }
+      if (e.target.closest('[data-pre-unlink]')) {
+        if (!(await UI.confirm('Unlink ' + job.pre.job_number + '?', 'The before photos are taken off this job, and the photos lose their No change / New damage / Worse marks. ' + job.pre.job_number + ' itself isn’t changed.', 'Unlink', true))) return;
+        await L.before.unlink(job); UI.toast('Unlinked'); L.router.refresh();
+      }
+    });
     const arch = form.querySelector('[data-archive]');
     if (arch) arch.onclick = async () => {
-      if (!(await UI.confirm('Archive ' + job.job_number + '?', 'It moves to Archived projects and comes off your Projects list. Nothing is deleted, and you can restore it any time.', 'Archive'))) return;
+      if (!(await UI.confirm('Archive ' + job.job_number + '?', 'It moves to the Archived tab on Projects. Nothing is deleted, and you can restore it any time.', 'Archive'))) return;
       job.archived_at = U.nowISO(); job.archived_by = S.me().id;
       await S.save('jobs', job); UI.toast(job.job_number + ' archived'); location.hash = '#/jobs';
     };

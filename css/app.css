@@ -232,17 +232,11 @@ body[data-screen="signin"] .app { background: var(--blue); }
 .jt-prog small { font-size: 12.5px; color: var(--muted); white-space: nowrap; }
 .jt-team, .jt-when, .jt-go { display: none; }
 
-/* archived projects: the link under the list, and the note on an archived project's page */
-.arch-link { display: flex; align-items: center; gap: 10px; margin-top: 18px; padding: 14px 16px; border-radius: 14px; background: var(--bg);
-  color: var(--navy); text-decoration: none; font-weight: 500; font-size: 15px; transition: color .15s; }
-.arch-link .ic { width: 19px; height: 19px; color: var(--muted); flex: none; }
-.arch-link .n { display: inline-grid; place-items: center; min-width: 22px; height: 22px; padding: 0 7px; border-radius: 11px; background: #fff; font-size: 12.5px; letter-spacing: 0; color: var(--muted); }
-.arch-intro { flex: 1 1 100%; margin: 4px 0 12px; font-size: 14px; color: var(--muted); }
+/* the note on an archived project's page */
 .arch-note { display: flex; align-items: center; gap: 12px; margin: 14px 16px 0; padding: 10px 10px 10px 14px; border-radius: 14px; background: var(--bg); border: 1px solid var(--line); font-size: 14.5px; line-height: 1.35; color: var(--navy); }
 .arch-note > .ic { width: 20px; height: 20px; flex: none; color: var(--muted); }
 .arch-note b { font-weight: 500; }
 .arch-note .btn { flex: none; }
-@media (hover: hover) { .arch-link:hover { color: var(--blue); } .arch-link:hover .ic { color: var(--blue); } }
 @media (min-width: 700px) { .arch-note { margin: 16px 24px 0; } }
 
 /* ---------- a job: site photo, title and where it is in its life ---------- */
@@ -1153,11 +1147,8 @@ button.bar-act { background: none; font-family: inherit; cursor: pointer; } /* O
   body.has-side .jt-prog .bar { height: 8px; }
   body.has-side .jt-prog small { font-size: 13.5px; }
   body.has-side .bar.done i { background: #00C795; }
-  /* archived projects: a footer link on the list card, the note's page margin, and the Archived page's own search beside its title */
-  body.has-side .arch-link { margin: 0; padding: 14px 22px; border-radius: 0; border-top: 1px solid var(--line); background: #F6F8FC; font-size: 14.5px; }
+  /* the note on an archived project's page: its margin */
   body.has-side .arch-note { margin: 16px var(--gut) 0; }
-  body.has-side .filters .search.keep { display: block; flex: 0 1 320px; order: 0; margin: 10px 0 10px auto; }
-  body.has-side .arch-intro { flex: 1 1 auto; align-self: center; margin: 0; padding: 16px 0; font-size: 14.5px; }
   /* a job */
   /* the header row above carries the front photo, the address, the job number and both actions, so this is just a slim strip:
      the client and inspection date, the progress line, and where things stand (iPad portrait and phones keep the big photo and address) */
@@ -1371,6 +1362,22 @@ button.bar-act { background: none; font-family: inherit; cursor: pointer; } /* O
 .rp-cover .rp-draft { color: rgba(255,255,255,.06); }
 .rp-photo .cap .cls { display: inline-block; font-size: 9.5px; font-weight: 500; background: #E4EEFD; color: #1756BA; border-radius: 3px; padding: 0 6px; margin-top: 4px; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 .rp-photo .cap .meta { color: #6B7587; font-size: 9.5px; margin-top: 2px; }
+/* linked post-construction survey: each photo beside the matching before photo, with No change / New damage / Worse */
+.rp-pairs { display: grid; gap: 22px; }
+.rp-pairs.n3 { gap: 14px; }
+.rp-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; break-inside: avoid; }
+.rp-pairs.n3 .rp-photo .img { aspect-ratio: 16 / 10; }
+.rp-pairs.n3 .rp-photo .cap .cm { -webkit-line-clamp: 2; }
+.rp-pairs.n1 .rp-photo .cap .cm { -webkit-line-clamp: 8; }
+.rp-photo .cap .ph.pre { background: #6B7A92; }
+.rp-before .cap .loc { color: #6B7587; }
+.rp-photo .img.rp-nopre { display: grid; place-items: center; text-align: center; padding: 18px; color: #8A95A8; font-size: 10.5px; border: 1px dashed #C9D2DE; background: #F7F9FC; }
+.rp-photo .cap .chg { margin-left: auto; flex: none; border-radius: 3px; padding: 0 7px; font-size: 9.5px; font-weight: 500; line-height: 17px; color: #fff; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.rp-photo .cap .chg.c-none { background: #0E9F6E; }
+.rp-photo .cap .chg.c-new { background: #E5383B; }
+.rp-photo .cap .chg.c-worse { background: #F29F05; }
+.rp-photo .cap .crk { display: inline-block; font-size: 9.5px; font-weight: 500; background: #FFF1D6; color: #8A5A00; border-radius: 3px; padding: 0 6px; margin: 4px 0 0 4px; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.rp-cmp { margin-top: 10px; }
 /* 1.3.2 Defect Summary: the count of each classification across one row */
 .rp-count { margin: 12px 0 4px; table-layout: fixed; }
 .rp-count th { width: auto; text-align: center; font-size: 10px; line-height: 1.3; padding: 8px 6px; vertical-align: middle; }
@@ -1502,6 +1509,88 @@ button.share-opt.main { background: var(--blue-50); }
 .fcard-up.todo { color: var(--navy); }
 .fcard-up.todo .ic { color: var(--amber); }
 
+/* post-construction: the before photo beside a new one (photo and comment screens), how they compare, and choosing another */
+.before-box { container-type: inline-size; margin: 14px 0 4px; padding: 12px; border: 1px solid var(--line); border-radius: 16px; background: #fff; }
+.before-head { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+.before-head .label-caps { flex: 1; min-width: 0; color: var(--blue); }
+.before-pic { position: relative; aspect-ratio: 4 / 3; border-radius: 12px; overflow: hidden; background: #0B1A2C; }
+.before-pic img { width: 100%; height: 100%; object-fit: contain; }
+.before-n { position: absolute; left: 8px; top: 8px; padding: 2px 9px; border-radius: 999px; background: rgba(13,27,46,.78); color: #fff; font-size: 12.5px; font-weight: 500; }
+.before-cm { margin: 9px 2px 0; font-size: 14px; line-height: 1.45; color: var(--navy); }
+.before-cls { display: inline-block; margin-left: 4px; padding: 0 7px; border-radius: 6px; background: var(--blue-50); color: var(--blue); font-size: 12px; font-weight: 500; }
+.before-none { margin: 0; padding: 14px 12px; border-radius: 12px; background: #F4F7FB; color: var(--muted); font-size: 14px; line-height: 1.45; }
+.before-cmp { margin: 14px 2px 8px; }
+@container (min-width: 560px) { .before-body.has-pic { display: grid; grid-template-columns: minmax(0, 300px) minmax(0, 1fr); gap: 16px; align-items: start; } .before-body.has-pic .before-cm { margin-top: 0; } }
+.change-seg { flex-wrap: wrap; overflow: visible; }
+.change-seg button { flex: 1 1 auto; }
+.change-seg button.c-none.on { background: #0E9F6E; border-color: #0E9F6E; color: #fff; }
+.change-seg button.c-new.on { background: #E5383B; border-color: #E5383B; color: #fff; }
+.change-seg button.c-worse.on { background: #F29F05; border-color: #F29F05; color: #fff; }
+.change-seg button:disabled { cursor: default; }
+.before-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(124px, 1fr)); gap: 10px; margin-top: 8px; }
+.before-tile { display: flex; flex-direction: column; gap: 5px; padding: 0; border: 0; background: none; text-align: left; font: inherit; color: var(--navy); cursor: pointer; }
+.before-tile .pic { position: relative; display: block; aspect-ratio: 4 / 3; border-radius: 10px; overflow: hidden; background: #E6ECF4; box-shadow: 0 0 0 2px transparent; transition: box-shadow .15s; }
+.before-tile .pic img { width: 100%; height: 100%; object-fit: cover; }
+.before-tile.on .pic { box-shadow: 0 0 0 3px var(--blue); }
+.before-tile .n { position: absolute; left: 6px; top: 6px; min-width: 22px; padding: 0 6px; border-radius: 999px; background: rgba(13,27,46,.8); color: #fff; font-size: 12px; line-height: 20px; text-align: center; }
+.before-tile .used { position: absolute; right: 6px; bottom: 6px; padding: 0 7px; border-radius: 6px; background: rgba(255,255,255,.92); color: #0E9F6E; font-size: 11.5px; font-weight: 500; line-height: 19px; }
+.before-tile small { font-size: 12.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (hover: hover) { .before-tile:hover .pic { box-shadow: 0 0 0 2px var(--blue); } }
+
+/* the camera on a post-construction survey: the before photo card (top right) and, when on, the before photo laid over the camera */
+.cam-ghost { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; object-fit: cover; opacity: .42; pointer-events: none; }
+.cam-before { position: absolute; z-index: 3; right: 12px; top: calc(70px + var(--safe-t)); display: grid; grid-template-columns: auto 1fr; gap: 6px 10px; align-items: center;
+  width: min(330px, calc(100% - 24px)); padding: 8px; border-radius: 16px; background: rgba(9,18,32,.72); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
+.cam-before[hidden] { display: none; }
+.cam-before-pic { position: relative; width: 104px; aspect-ratio: 4 / 3; padding: 0; border: 2px solid rgba(255,255,255,.75); border-radius: 10px; overflow: hidden; background: #000; cursor: pointer; color: #fff; }
+.cam-before-pic.on { border-color: var(--green); }
+.cam-before-pic img { width: 100%; height: 100%; object-fit: cover; }
+.cam-before-pic .n { position: absolute; left: 4px; top: 4px; min-width: 20px; padding: 0 5px; border-radius: 999px; background: rgba(0,0,0,.65); font-size: 11px; line-height: 18px; }
+.cam-before-txt { min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
+.cam-before-txt b { font-weight: 500; font-size: 14px; }
+.cam-before-txt small { font-size: 12.5px; opacity: .78; line-height: 1.3; }
+.cam-ghost-btn { margin-top: 4px; height: 30px; padding: 0 12px; border-radius: 999px; border: 1px solid rgba(255,255,255,.4); background: none; color: #fff; font: inherit; font-size: 12.5px; cursor: pointer; }
+.cam-ghost-btn.on { background: var(--green); border-color: var(--green); color: var(--navy); font-weight: 500; }
+.cam-before-nav { grid-column: 1 / -1; display: flex; justify-content: space-between; margin: -2px -4px -4px; }
+.cam-before-nav[hidden] { display: none; }
+.cam-before-nav .icon-btn { color: #fff; width: 40px; height: 34px; }
+
+/* marking up a photo: full screen, the photo in the middle, the tools along the bottom (sheets for text and questions open above it) */
+.mk { position: fixed; inset: 0; z-index: 80; display: flex; flex-direction: column; background: #0A1424; color: #fff; }
+.mk-top { display: flex; align-items: center; gap: 10px; padding: calc(10px + var(--safe-t)) 12px 10px; }
+.mk-title { flex: 1; text-align: center; font-weight: 500; }
+.mk-btn { height: 40px; padding: 0 14px; border: 0; border-radius: 10px; background: rgba(255,255,255,.1); color: #fff; font: inherit; font-weight: 500; cursor: pointer; }
+.mk-stage { flex: 1; min-height: 0; display: grid; place-items: center; padding: 6px 12px; }
+.mk-stage canvas { display: block; touch-action: none; border-radius: 6px; box-shadow: 0 10px 30px rgba(0,0,0,.45); cursor: crosshair; }
+.mk-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px 18px; padding: 10px 12px 4px; }
+.mk-tools, .mk-acts { display: flex; gap: 6px; }
+.mk-tools button, .mk-acts button { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-width: 62px; height: 56px; padding: 0 8px;
+  border: 1px solid rgba(255,255,255,.18); border-radius: 12px; background: rgba(255,255,255,.06); color: #fff; font: inherit; font-size: 12px; cursor: pointer; }
+.mk-tools button.on { background: #fff; color: var(--navy); border-color: #fff; }
+.mk-tools .ic, .mk-acts .ic { width: 22px; height: 22px; }
+.mk-cols { display: flex; gap: 10px; padding: 0 4px; }
+.mk-cols button { width: 34px; height: 34px; border-radius: 50%; border: 3px solid rgba(255,255,255,.25); background: var(--c); cursor: pointer; }
+.mk-cols button.on { border-color: #fff; box-shadow: 0 0 0 2px var(--blue); }
+.mk-hint { margin: 4px 12px calc(10px + var(--safe-b)); text-align: center; font-size: 13px; opacity: .65; }
+/* under a photo: Mark up, and the crack width */
+.mk-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: -2px 2px 12px; }
+.mk-note { font-size: 13px; color: var(--muted); }
+.mk-crack { display: inline-flex; align-items: center; gap: 7px; margin-left: auto; font-size: 13.5px; color: var(--muted); }
+.mk-crack input { width: 74px; height: 36px; padding: 0 10px; border: 1.5px solid var(--line); border-radius: 10px; background: var(--field); font: inherit; color: var(--navy); text-align: right; }
+.mk-crack input:focus { outline: none; border-color: var(--blue); background: #fff; }
+
+/* New project and Details: the pre-construction survey a post-construction survey is compared with */
+.wiz-pre { margin: -2px 0 14px; padding: 12px 14px 2px; border-radius: 14px; background: var(--blue-50); }
+.wiz-pre[hidden] { display: none; }
+.wiz-pre .wiz-hint { margin: 0 0 10px; }
+.pre-link { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; margin: 4px 0 14px; padding: 12px 12px 12px 14px; border: 1px solid var(--line); border-radius: 14px; background: #fff; }
+.pre-link[hidden] { display: none; }
+.pre-link > .ic { color: var(--blue); }
+.pre-link .grow { flex: 1 1 160px; min-width: 0; }
+.pre-link b { display: block; font-weight: 500; color: var(--navy); }
+.pre-link small { display: block; font-size: 13px; color: var(--muted); line-height: 1.4; }
+.pre-link-acts { display: flex; gap: 6px; margin-left: auto; }
+
 /* making the report PDF: progress while it's made; the pages are laid out off screen at A4 size and drawn one by one */
 .pdf-progress .bar { height: 8px; margin: 6px 0 10px; }
 .pdf-progress .bar i { display: block; height: 100%; background: var(--blue); border-radius: inherit; transition: width .25s ease; }
@@ -1513,3 +1602,4 @@ button.share-opt.main { background: var(--blue-50); }
 .pdf-stage .rp-photo .cap .hd { margin-bottom: 0; }
 .pdf-stage .rp-photo .cap .ph { line-height: 10px; padding: 0 7px 8px; }
 .pdf-stage .rp-photo .cap .cls { line-height: 10px; padding: 0 6px 6px; }
+.pdf-stage .rp-photo .cap .chg, .pdf-stage .rp-photo .cap .crk { line-height: 10px; padding: 0 6px 6px; }

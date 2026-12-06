@@ -24,12 +24,14 @@
       '<main class="page">' +
         (job.status === 'issued' && S.can('edit') ? '<div class="notice" style="margin-bottom:12px">' + UI.icon.info + '<div>This project is finished and archived. Reopen it (Details tab) to make changes.</div></div>' : '') +
         '<div class="split"><div class="split-media">' +
-        '<div class="photo-frame"><img data-photo-src="' + photo.id + '" data-variant="original" alt="Photo ' + (idx + 1) + '"></div>' +
+        '<div class="photo-frame"><img data-photo-src="' + photo.id + '" data-variant="report" alt="Photo ' + (idx + 1) + '"></div>' +
         '<div class="photo-meta"><span>' + UI.icon.clock + U.fmtDateTime(photo.taken_at) + '</span>' +
           (by ? '<span>' + UI.icon.user + U.esc(by.full_name) + '</span>' : '') +
           (photo.latitude != null ? '<span>' + UI.icon.pin + photo.latitude.toFixed(5) + ', ' + photo.longitude.toFixed(5) + (photo.gps_accuracy_m ? ' (±' + Math.round(photo.gps_accuracy_m) + ' m)' : '') + '</span>' : '<span>' + UI.icon.pin + 'No GPS</span>') + '</div>' +
+        L.markup.tools(photo, canEdit) + // Mark up, and the crack width
         '</div><div class="split-side">' +
         '<button class="loc-btn" data-loc' + (canEdit ? '' : ' disabled') + '>' + UI.icon.pin + '<span class="loc-name">' + U.esc(loc() ? loc().name : 'No location') + '</span>' + (canEdit ? UI.icon.down : '') + '</button>' +
+        L.before.block(job, photo) + // post-construction: the matching before photo, and how it compares
         '<div class="label-caps form-section">Comment</div>' + UI.composer.html(photo) +
         '<div class="label-caps form-section">On the plan</div><div class="plan-picker"></div>' +
         '<div class="label-caps form-section">In the report</div>' +
@@ -42,6 +44,8 @@
     const page = U.$('main.page');
     const api = UI.composer.bind(page, photo);
     UI.hydrate(page);
+    L.markup.bindTools(page, photo);
+    L.before.bind(page, job, photo);
     L.plans.picker(U.$('.plan-picker', page), photo); // tap the plan where this photo was taken
 
     L.view.addEventListener('click', async (e) => {

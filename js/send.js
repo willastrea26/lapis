@@ -7,6 +7,7 @@
      Photos/Not in report/...                  (photos left out of the report)
      Lapis data/lapis-job.json                 (everything else: comments, locations, GPS, plan pins, site details)
      Lapis data/Plan 1.png                     (the site plans)
+     Lapis data/Originals/, Lapis data/Before/ (marked-up photos as taken; a post-construction survey's before photos)
    It's saved to Dropbox from the Share menu; the PDF can be shared on its own to email.
    The computer opens the zip (Open project) to review the job. Finish and archive saves the job's folder (the final report
    and the Photos folder) into the Dropbox folder chosen on the computer, which the Dropbox app uploads. */
@@ -52,11 +53,12 @@
     }, null, 1);
   }
 
-  // a photo as its own file: the original, with its GPS, time and comment written inside (Dropbox, Windows and Maps can read them)
+  // a photo as its own file: as the report shows it (marked up if it has been), with its GPS, time and comment written inside
+  // (Dropbox, Windows and Maps can read them)
   async function photoBlob(x) {
     const s = S(), p = x.p;
     await s.photoUrl(p, 'original'); // makes sure the original is on this device
-    const blob = await s.getFile('photos', s.photoPath(p, 'original'));
+    const blob = (p.marked && await s.getFile('photos', s.photoPath(p, 'marked'))) || await s.getFile('photos', s.photoPath(p, 'original'));
     if (!blob) return null;
     const loc = s.get('locations', p.location_id);
     return L.images.withExif(blob, { lat: p.latitude, lng: p.longitude, time: p.taken_at,
@@ -75,6 +77,10 @@
       if (b) entries.push({ name: files[i].file, blob: b });
     }
     for (const x of plans) { const b = await s.getFile('floor-plans', x.f.image_path); if (b) entries.push({ name: x.file, blob: b }); }
+    // marked-up photos: the photo as taken goes too, so the marks can still be changed on the computer
+    for (const x of files.filter((f) => f.p.marked)) { const b = await s.getFile('photos', s.photoPath(x.p, 'original')); if (b) entries.push({ name: 'Lapis data/Originals/' + x.p.id + '.jpg', blob: b }); }
+    // post-construction: the before photos from the pre-construction survey
+    for (const b of L.before.list(job)) { const f = await s.getFile('photos', L.before.path(job, b)); if (f) entries.push({ name: 'Lapis data/Before/' + b.id + '.jpg', blob: f }); }
     entries.push({ name: 'Lapis data/lapis-job.json', blob: new Blob([dataFile(job, files, plans)], { type: 'application/json' }) });
     const zip = await L.zip.make(entries, (n, of) => { if (onStep) onStep('Packing ' + n + ' of ' + of, 0.6 + (n / of) * 0.4); });
     return new File([zip], SEND.zipName(job), { type: 'application/zip' });
@@ -148,10 +154,18 @@
       const blob = all[root + photos[i].file];
       if (blob) {
         const jpg = new Blob([blob], { type: 'image/jpeg' });
-        await s.putFile('photos', s.photoPath(row, 'original'), jpg);
+        // a marked-up photo: the Photos file is the marked copy, and the photo as taken is in Lapis data/Originals
+        const orig = row.marked ? all[root + 'Lapis data/Originals/' + row.id + '.jpg'] : null;
+        if (row.marked) await s.putFile('photos', s.photoPath(row, 'marked'), jpg);
+        await s.putFile('photos', s.photoPath(row, 'original'), orig ? new Blob([orig], { type: 'image/jpeg' }) : jpg);
         const th = await L.images.resize(jpg, 360, 0.78);
         await s.putFile('photos', s.photoPath(row, 'thumb'), th.blob);
       }
+    }
+    // post-construction: the before photos
+    for (const b of L.before.list(job)) {
+      const f = all[root + 'Lapis data/Before/' + b.id + '.jpg'];
+      if (f) await s.putFile('photos', L.before.path(job, b), new Blob([f], { type: 'image/jpeg' }));
     }
     for (const f of d.floor_plans || []) {
       const row = Object.assign({}, f); delete row.file;

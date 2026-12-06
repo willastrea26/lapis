@@ -91,7 +91,7 @@
   const STATUS = { draft: 'Ready for site', on_site: 'On site', field_done: 'Sent to office', in_review: 'In review', approved: 'In review', issued: 'Archived', archived: 'Archived' };
   UI.statusLabel = (s) => STATUS[s] || s;
   UI.badge = (s) => '<span class="badge badge-' + U.esc(s) + '">' + U.esc(UI.statusLabel(s)) + '</span>';
-  // where a project lives: archived ones sit under Archived projects, so their breadcrumbs and back arrows lead there
+  // where a project lives: archived ones sit under the Archived tab on Projects, so their breadcrumbs and back arrows lead there
   UI.home = (job) => (job && job.archived_at ? ['Archived projects', '#/jobs/archived'] : ['Projects', '#/jobs']);
   UI.roleBadge = (r) => '<span class="badge badge-role">' + U.esc(r || 'guest') + '</span>';
   const AV = ['#1F68DB', '#0E4FA8', '#2B7BE5', '#174A8C', '#3B6FBF'];
@@ -269,6 +269,7 @@
         if (u && img.isConnected) img.src = u;
       } catch (e) { console.warn(e); }
     }
+    if (L.before) await L.before.hydrate(root); // a post-construction survey's before photos
   };
 
   // location picker sheet; resolves with a location id (or null for none)

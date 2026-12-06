@@ -90,8 +90,17 @@
         'The remaining ' + U.plural(others, 'photo') + ' show' + (others === 1 ? 's' : '') + ' general views or areas with no visible defects.'
       : 'No defects were recorded during the inspection. The photographs in this report show the condition of the property at the time.') + '</p>';
     const intro = 'This report has been prepared on behalf of the client for works relating to ' + (job.works_description || 'the proposed works') + '.';
-    const sumBlock = '<div class="rp-caps">Defect summary:</div>' + sumIntro + counts;
-    const sumHere = (job.additional_notes || '').length + (job.works_description || '').length < 260; // room on the Site Particulars page
+    // post-construction, linked to the pre-construction survey: each photo beside the matching before photo, and a count of how they compare
+    const BF = L.before, pairs = BF.linked(job);
+    const preOn = pairs && job.pre.inspection_date ? ' of ' + U.fmtDateLong(job.pre.inspection_date) : '';
+    const cmpNote = pairs ? 'This post-construction survey compares the property with the pre-construction survey' + preOn + ' (Job No: ' + job.pre.job_number + '). ' +
+      'Each photograph is shown beside the matching pre-construction photograph, and marked No change, New damage or Worse.' : '';
+    const cmp = pairs ? BF.counts(photos) : null;
+    const cmpBlock = pairs ? '<div class="rp-caps">Compared with the pre-construction survey:</div>' +
+      '<table class="rp-table std rp-count rp-cmp"><tr><th>No change</th><th>New damage</th><th>Worse</th><th>Not compared</th><th class="tot">Total</th></tr><tr>' +
+      ['none', 'new', 'worse', 'open'].map((k) => '<td' + (cmp[k] ? '' : ' class="nil"') + '>' + cmp[k] + '</td>').join('') + '<td class="tot">' + photos.length + '</td></tr></table>' : '';
+    const sumBlock = '<div class="rp-caps">Defect summary:</div>' + sumIntro + counts + cmpBlock;
+    const sumHere = (job.additional_notes || '').length + (job.works_description || '').length + (pairs ? 330 : 0) < 260; // room on the Site Particulars page
     add('<h2 class="rp-h">1.3 Site Particulars</h2><table class="rp-table compact">' +
       '<tr><th>Address:</th><td colspan="3">' + esc([job.address, job.suburb].filter(Boolean).join(', ')) + '</td></tr>' +
       '<tr><th>State:</th><td>' + esc(job.state || '') + '</td><th style="width:18%">Postcode:</th><td>' + esc(job.postcode || '') + '</td></tr>' +
@@ -105,7 +114,8 @@
       '<tr><th>Date of Report:</th><td colspan="3">' + esc(U.fmtDateLong(reportDate)) + '</td></tr>' +
       '<tr><th>Report By:</th><td colspan="3">' + esc(reportBy ? reportBy.full_name : '') + '</td></tr>' +
       '<tr><th>Report Sign-off:</th><td colspan="3">' + esc(approver ? approver.full_name : '') + '</td></tr></table>' +
-      '<div class="rp-caps">Additional notes:</div><p>' + esc(intro) + '</p>' + (job.additional_notes ? '<p>' + esc(job.additional_notes) + '</p>' : '') + (sumHere ? sumBlock : ''),
+      '<div class="rp-caps">Additional notes:</div><p>' + esc(intro) + '</p>' + (cmpNote ? '<p>' + esc(cmpNote) + '</p>' : '') +
+        (job.additional_notes ? '<p>' + esc(job.additional_notes) + '</p>' : '') + (sumHere ? sumBlock : ''),
       { toc: ['1.3'] });
     // long additional notes leave no room, so the defect summary goes on the next page instead
     if (!sumHere) add(sumBlock.replace('rp-caps"', 'rp-caps" style="margin-top:0"'));
@@ -159,15 +169,29 @@
     pages.push('<section class="rp">' + BAND + BRAND + '<div class="rp-divider"><div class="big">CONDITION ASSESSMENT DOCUMENTATION</div><p class="rp-center">' + esc(B.documentation_intro) + '</p></div>' + foot(docStart) + draftMark + '</section>');
     toc.doc = docStart;
 
-    for (let i = 0; i < photos.length; i += perPage) {
-      const chunk = photos.slice(i, i + perPage);
-      add('<div class="rp-photos n' + perPage + '">' + chunk.map((p, k) => {
-        const loc = S.get('locations', p.location_id);
-        return '<div class="rp-photo"><div class="img"><img data-photo-src="' + p.id + '" data-variant="original" alt=""></div><div class="cap">' +
-          '<div class="hd"><span class="ph">Photo ' + (i + k + 1) + '</span><span class="loc">' + esc(loc ? loc.name : 'No location') + '</span></div>' +
-          '<div class="cm">' + esc(p.comment || '—') + '</div>' + (p.classification ? '<span class="cls">' + esc(p.classification) + '</span>' : '') +
-          '<div class="meta">' + U.fmtDateTime(p.taken_at) + (p.latitude != null ? ' · ' + p.latitude.toFixed(5) + ', ' + p.longitude.toFixed(5) : '') + '</div></div></div>';
-      }).join('') + '</div>', { tight: true });
+    const crack = (mm) => (mm ? '<span class="crk">Crack width ' + esc(String(mm)) + ' mm</span>' : '');
+    const photoBox = (p, n) => {
+      const loc = S.get('locations', p.location_id);
+      return '<div class="rp-photo"><div class="img"><img data-photo-src="' + p.id + '" data-variant="report" alt=""></div><div class="cap">' +
+        '<div class="hd"><span class="ph">Photo ' + n + '</span><span class="loc">' + esc(loc ? loc.name : 'No location') + '</span>' +
+          (pairs && p.change ? '<span class="chg c-' + esc(p.change) + '">' + esc(BF.changeLabel(p.change)) + '</span>' : '') + '</div>' +
+        '<div class="cm">' + esc(p.comment || '—') + '</div>' + (p.classification ? '<span class="cls">' + esc(p.classification) + '</span>' : '') + crack(p.crack_mm) +
+        '<div class="meta">' + U.fmtDateTime(p.taken_at) + (p.latitude != null ? ' · ' + p.latitude.toFixed(5) + ', ' + p.longitude.toFixed(5) : '') + '</div></div></div>';
+    };
+    const beforeBox = (p) => {
+      const b = BF.get(job, p.pre_id);
+      if (!b) return '<div class="rp-photo rp-before"><div class="img rp-nopre"><span>No pre-construction photo of this view</span></div><div class="cap"><div class="hd"><span class="ph pre">Before</span></div></div></div>';
+      return '<div class="rp-photo rp-before"><div class="img"><img data-before-src="' + esc(b.id) + '" data-job="' + job.id + '" alt=""></div><div class="cap">' +
+        '<div class="hd"><span class="ph pre">Before</span><span class="loc">Photo ' + b.n + ', ' + esc(job.pre.job_number) + '</span></div>' +
+        '<div class="cm">' + esc(b.comment || '—') + '</div>' + (b.classification ? '<span class="cls">' + esc(b.classification) + '</span>' : '') + crack(b.crack_mm) +
+        '<div class="meta">' + U.fmtDateTime(b.taken_at) + '</div></div></div>';
+    };
+    // linked post-construction survey: before | now, in rows (2 photos a page = 1 pair, 4 = 2 pairs, 6 = 3 pairs); otherwise the usual grid
+    const step = pairs ? Math.max(1, perPage / 2) : perPage;
+    for (let i = 0; i < photos.length; i += step) {
+      const chunk = photos.slice(i, i + step);
+      add(pairs ? '<div class="rp-pairs n' + step + '">' + chunk.map((p, k) => '<div class="rp-pair">' + beforeBox(p) + photoBox(p, i + k + 1) + '</div>').join('') + '</div>'
+        : '<div class="rp-photos n' + perPage + '">' + chunk.map((p, k) => photoBox(p, i + k + 1)).join('') + '</div>', { tight: true });
     }
 
     pages.push('<section class="rp">' + BAND + BRAND + '<div class="rp-end">END OF REPORT</div>' +

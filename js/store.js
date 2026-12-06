@@ -146,6 +146,11 @@
     if (urls.has(k)) { URL.revokeObjectURL(urls.get(k)); urls.delete(k); }
   };
   S.getFile = async (bucket, path) => (path ? (await DB.get('files', fkey(bucket, path))) || null : null);
+  S.delFile = async function (bucket, path) {
+    const k = fkey(bucket, path);
+    await DB.del('files', k);
+    if (urls.has(k)) { URL.revokeObjectURL(urls.get(k)); urls.delete(k); }
+  };
   S.fileUrl = async function (bucket, path) {
     if (!path) return null;
     const k = fkey(bucket, path);
@@ -159,10 +164,13 @@
 
   // ---------- photos ----------
   const orgOf = (jobId) => { const j = S.get('jobs', jobId); return j ? j.org_id : 'org'; };
-  S.photoPath = (p, variant) => orgOf(p.job_id) + '/' + p.job_id + '/' + p.id + (variant === 'thumb' ? '-thumb' : '') + '.jpg';
+  // variants: original (as taken), thumb (small, for lists), marked (with arrows and labels drawn on, if it's been marked up)
+  S.photoPath = (p, variant) => orgOf(p.job_id) + '/' + p.job_id + '/' + p.id + (variant === 'thumb' ? '-thumb' : variant === 'marked' ? '-marked' : '') + '.jpg';
 
+  // 'report' is the photo as the report shows it: marked up if it has been, otherwise the original
   S.photoUrl = async function (p, variant) {
     variant = variant || 'thumb';
+    if (variant === 'report') variant = p.marked ? 'marked' : 'original';
     const path = S.photoPath(p, variant);
     const u = await S.fileUrl('photos', path);
     if (u || !p.demo) return u;

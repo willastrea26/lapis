@@ -27,9 +27,11 @@
           '<div class="review-top"><span class="h-micro grow">Photo ' + n + '</span><span class="small muted">' + (queue.length - i) + ' of ' + total + ' left</span></div>' +
           '<div class="progress" style="margin:-4px 0 14px"><span style="width:' + Math.round((i / Math.max(1, total)) * 100) + '%"></span></div>' +
           '<div class="split"><div class="split-media">' +
-          '<div class="photo-frame"><img data-photo-src="' + photo.id + '" data-variant="original" alt=""></div>' +
+          '<div class="photo-frame"><img data-photo-src="' + photo.id + '" data-variant="report" alt=""></div>' +
           '<div class="photo-meta"><span>' + UI.icon.pin + U.esc(loc ? loc.name : 'No location') + '</span><span>' + UI.icon.clock + U.fmtDateTime(photo.taken_at) + '</span></div>' +
+          L.markup.tools(photo, true) +
           '</div><div class="split-side">' +
+          L.before.block(job, photo) +
           UI.composer.html(photo) +
           (L.plans.forJob(jobId).length ? '<div class="label-caps form-section">On the plan</div><div class="plan-picker"></div>' : '') +
           '<div class="review-actions"><button class="btn btn-ghost" data-skip>Skip</button><button class="btn btn-primary" data-next title="' + MOD + '+Enter">' + UI.icon.check + 'Save and next<kbd class="kbd">' + MOD + ' ↵</kbd></button></div>' +
@@ -38,6 +40,8 @@
       const page = U.$('main.page');
       api = UI.composer.bind(page, photo);
       UI.hydrate(page);
+      L.markup.bindTools(page, photo);
+      L.before.bind(page, job, photo);
       const picker = page.querySelector('.plan-picker');
       if (picker) L.plans.picker(picker, photo);
       page.querySelector('[data-skip]').onclick = () => { i++; show(); window.scrollTo(0, 0); };

@@ -1,5 +1,5 @@
 /* Lapis: desktop and iPad-landscape chrome, laid out like Astrea DRIVE and CIVIL (in Lapis colours). CSS hides both on phones and iPad portrait.
-   - the blue side panel: the big Lapis logo, the menu (Projects, Archived, Team…), recent projects, the live dilapidation scene,
+   - the blue side panel: the big Lapis logo, the menu (Projects, Team…), recent projects, the live dilapidation scene,
      and who's signed in at the bottom (the scene is built once and kept, so its animation doesn't restart on every click)
    - the blue top bar, like DRIVE's header: "lapis | by Astrea" and a greeting with the date on the left, Sydney weather in the middle,
      faint Astrea pipes in the gaps, and at the right end what's waiting for you (Review report, Comment photos) and New project.
@@ -39,7 +39,6 @@
     if (m && m[1] === 'job') jobId = m[2];
     if (m && m[1] === 'photo') { const p = S.get('photos', m[2]); jobId = p ? p.job_id : null; }
     const on = (test) => (test ? ' on' : '');
-    const inArch = !!(jobId && (S.get('jobs', jobId) || {}).archived_at); // inside an archived project, Archived stays lit
     const link = (href, icon, label, active) => '<a class="side-link' + on(active) + '" href="' + href + '">' + UI.icon[icon] + '<span>' + label + '</span></a>';
 
     // the main actions sit at the right end of the top bar: what's waiting for you (with how many), then New project
@@ -61,8 +60,7 @@
 
     el.querySelector('.side-top').innerHTML =
       '<nav class="side-nav" aria-label="Main">' +
-        link('#/jobs', 'grid', 'Projects', !inArch && /^#\/(jobs(\/new)?$|job\/|photo\/)/.test(h)) +
-        link('#/jobs/archived', 'archive', 'Archived', inArch || /^#\/jobs\/archived/.test(h)) +
+        link('#/jobs', 'grid', 'Projects', /^#\/(jobs(\/(new|archived))?$|job\/|photo\/)/.test(h)) + // archived projects are a tab on Projects
         link('#/settings/team', 'users', 'Team', /^#\/settings\/team/.test(h)) +
         link('#/settings/library', 'sliders', 'Comment library', /^#\/settings\/library/.test(h)) +
         link('#/settings', 'cog', 'Settings', /^#\/settings(\/(profile|definitions))?$/.test(h)) +
