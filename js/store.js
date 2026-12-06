@@ -130,9 +130,12 @@
     const done = ps.filter((p) => (p.comment || '').trim()).length;
     return { total: ps.length, done, todo: ps.length - done };
   };
+  // New project's suggested number: A01, A02 … A99, A100 …, one more than the highest A number on this device.
+  // A7001 and up were the old made-up suggestions, so they don't count.
   S.nextJobNumber = () => {
-    const nums = S.all('jobs').map((j) => parseInt(String(j.job_number).replace(/\D/g, ''), 10)).filter((n) => !isNaN(n));
-    return 'A' + (Math.max(7000, ...nums) + 1);
+    const nums = S.all('jobs').map((j) => /^A(\d+)$/i.exec(String(j.job_number || '').trim())).filter(Boolean)
+      .map((m) => parseInt(m[1], 10)).filter((n) => n < 7001);
+    return 'A' + String(Math.max(0, ...nums) + 1).padStart(2, '0');
   };
   S.reports = (jobId) => S.all('reports').filter((r) => r.job_id === jobId).sort((a, b) => a.revision.localeCompare(b.revision));
   S.phrases = (kind) => S.all('comment_phrases').filter((p) => p.kind === kind && p.active !== false).sort(U.byOrder);
