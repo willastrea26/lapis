@@ -3,7 +3,7 @@
   'use strict';
   const U = L.U, UI = L.UI;
 
-  // the last tab lists the archived projects (finished, tidied off the others); the rest leave them out
+  // All lists every project, the archived ones after the rest; the last tab lists only the archived ones; the others leave them out
   const FILTERS = [['all', 'All'], ['mine', 'Mine'], ['on_site', 'On site'], ['field_done', 'Sent to office'], ['in_review', 'In review'], ['archived', 'Archived']];
 
   const KIND = (j) => (j.report_kind === 'post_construction' ? 'Post-construction' : 'Pre-construction');
@@ -26,8 +26,9 @@
     return out.slice(0, 4);
   }
 
-  // one project: a row on iPad and desktop, a photo card on a phone (archived: the last column says when it was archived)
-  function jobRow(S, j, i, animate, archived) {
+  // one project: a row on iPad and desktop, a photo card on a phone (archived: the last column says when it was archived; mark: an archived one says Archived, among the others under All)
+  function jobRow(S, j, i, animate, archived, mark) {
+    const sk = mark && j.archived_at ? 'issued' : j.status; // 'issued' reads Archived
     const st = S.stats(j.id);
     const pct = st.total ? Math.round((st.done / st.total) * 100) : 0;
     const cover = S.reportOrder(j.id)[0];
@@ -37,7 +38,7 @@
       '<span class="jt-main"><span class="jt-no">' + U.esc(j.job_number) + ' · ' + KIND(j) + '</span>' +
         '<span class="jt-title">' + U.esc(j.title || j.address || 'Untitled project') + '</span>' +
         '<span class="jt-sub">' + U.esc([j.client_name, j.inspection_date ? 'Inspected ' + U.fmtDate(j.inspection_date) : ''].filter(Boolean).join(' · ')) + '</span></span>' +
-      '<span class="jt-status s-' + U.esc(j.status) + '"><span class="dot dot-' + U.esc(j.status) + '"></span>' + UI.statusLabel(j.status) + '</span>' +
+      '<span class="jt-status s-' + U.esc(sk) + '"><span class="dot dot-' + U.esc(sk) + '"></span>' + UI.statusLabel(sk) + '</span>' +
       '<span class="jt-prog">' + (st.total
         ? '<span class="bar' + (st.todo ? '' : ' done') + '"><i style="width:' + pct + '%"></i></span><small>' + (st.todo ? st.done + ' of ' + st.total : 'All ' + st.total) + '</small>'
         : '<small>No photos yet</small>') + '</span>' +
@@ -77,14 +78,14 @@
       ['green', todo, 'Photos to comment', todoJob ? 'data-go="#/job/' + todoJob.id + '/review"' : 'data-f="on_site"', todo ? 'Across ' + U.plural(todoJobs, 'project') : 'All caught up', !!todo && !!todoJob],
       ['navy', archived.length, finishedMonth ? 'Archived · ' + finishedMonth + ' this month' : 'Archived', 'data-f="archived"', 'Finished reports', false],
     ];
-    const counts = { all: all.length, mine: all.filter(mine).length, on_site: count(['on_site']), field_done: sentIn, in_review: reviewing, archived: archived.length };
+    const counts = { all: all.length + archived.length, mine: all.filter(mine).length, on_site: count(['on_site']), field_done: sentIn, in_review: reviewing, archived: archived.length };
 
     L.view.innerHTML = CONTOURS +
       '<header class="mhead"><div class="mhead-bar">' + UI.brand({ cls: 'mhead-brand' }) +
           '<a href="#/settings" aria-label="Settings and team">' + UI.avatar(me, 38) + '</a></div>' +
         '<div class="mhead-title"><h1>Projects</h1><div>' + U.esc(today) + '</div></div>' + UI.scene('rail', 'mhead-scene') + '</header>' +
       // desktop: the same header row as every other page (title, count, search on the right), like DRIVE; the big logo stays the only big blue thing
-      UI.topbar({ cls: 'desk', title: 'Projects', sub: U.plural(all.length, 'project'),
+      UI.topbar({ cls: 'desk', title: 'Projects', sub: U.plural(all.length + archived.length, 'project'), // the same as All
         actions: '<div class="search">' + UI.icon.search + '<input type="search" placeholder="Search projects" aria-label="Search projects by number, address or client"></div>' }) +
       '<main class="page dash">' +
         '<div class="tally">' + tally.map((t, i) => '<button class="tally-item t-' + t[0] + (t[5] ? ' hot' : '') + ' anim-in" style="--i:' + i + '" ' + t[3] + '>' +
@@ -112,7 +113,7 @@
     const body = U.$('.jt-body');
     const render = (animate) => {
       const arch = filter === 'archived';
-      const jobs = (arch ? archived : all).filter((j) => {
+      const jobs = (arch ? archived : filter === 'all' ? all.concat(archived) : all).filter((j) => {
         if (filter === 'mine' && !mine(j)) return false;
         if (['on_site', 'field_done', 'in_review'].includes(filter) && (j.status === 'approved' ? 'in_review' : j.status) !== filter) return false;
         if (q) {
@@ -121,10 +122,10 @@
         }
         return true;
       });
-      body.innerHTML = jobs.length ? jobs.map((j, i) => jobRow(S, j, i, animate, arch)).join('')
+      body.innerHTML = jobs.length ? jobs.map((j, i) => jobRow(S, j, i, animate, arch, !arch)).join('')
         : arch ? (archived.length ? UI.empty('art:pipes-a', 'No archived projects match', 'Try a different search.')
           : UI.empty('art:pipes-a', 'No archived projects', 'Projects come here when you finish and archive them. Their final report and photos stay in Dropbox.'))
-        : !all.length ? UI.empty('art:pipes-a', 'No projects yet', 'Set one up with New project, here or on the iPad. A job sent from the iPad comes in with Open project: choose its zip in the Dropbox folder.',
+        : !all.length && !archived.length ? UI.empty('art:pipes-a', 'No projects yet', 'Set one up with New project, here or on the iPad. A job sent from the iPad comes in with Open project: choose its zip in the Dropbox folder.',
           S.can('edit') ? '<button type="button" class="btn btn-blue" data-open-project>' + UI.icon.folder + 'Open project</button>' : '')
           : UI.empty('art:pipes-a', 'No projects here', q ? 'Try a different search.' : 'Nothing matches this filter yet.');
       UI.hydrate(body);
