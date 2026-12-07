@@ -100,7 +100,7 @@
     return v;
   }
 
-  // One line for the report, like "Partly cloudy, 21°C. Dry, with no rain in the previous 24 hours."
+  // One line for the report, like "Partly cloudy, 21°C. No rain during the inspection or in the previous 24 hours."
   // from = first photo time, to = last photo time (ISO). Returns null when the weather can't be had (offline).
   async function atSite(lat, lng, from, to) {
     if (lat == null || lng == null || !from) return null;
@@ -117,10 +117,13 @@
     const during = sum(i0, i1), before = sum(i0 - 24, i0 - 1);
     const temp = w.h.temperature_2m[i0], code = w.h.weather_code[i0];
     const mm = (v) => (v < 1 ? v.toFixed(1) : Math.round(v)) + ' mm';
-    const wet = during >= 0.2 ? 'Rain during the inspection (' + mm(during) + ')' + (before >= 0.2 ? ', after ' + mm(before) + ' in the previous 24 hours.' : '.')
-      : before >= 0.2 ? 'Dry at the time, after ' + mm(before) + ' of rain in the previous 24 hours.'
-        : 'Dry, with no rain in the previous 24 hours.';
-    return { label: kind(code)[1], temp: temp != null ? Math.round(temp) : null, wet, text: kind(code)[1] + (temp != null ? ', ' + Math.round(temp) + '°C' : '') + '. ' + wet };
+    const wet = during >= 0.2 ? mm(during) + ' of rain recorded during the inspection' + (before >= 0.2 ? '; ' + mm(before) + ' in the previous 24 hours.' : '.')
+      : before >= 0.2 ? 'No rain during the inspection; ' + mm(before) + ' recorded in the previous 24 hours.'
+        : 'No rain during the inspection or in the previous 24 hours.';
+    // the sky as a report would put it; a rain code with no rain measured reads as overcast, so the line doesn't contradict itself
+    const [k, word] = kind(code);
+    const sky = k === 'cloud' || (during < 0.2 && (k === 'drizzle' || k === 'rain' || k === 'storm')) ? 'Overcast' : word;
+    return { label: sky, temp: temp != null ? Math.round(temp) : null, wet, text: sky + (temp != null ? ', ' + Math.round(temp) + '°C' : '') + '. ' + wet };
   }
 
   L.weather = { mount, atSite };

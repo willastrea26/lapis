@@ -105,16 +105,52 @@
       }
     }
     start();
+    // Where each photo is taken. The device starts finding its position as the camera opens; the first fix can take a few seconds.
+    // A photo taken before it arrives is filled in when it does, if that's within a minute of the shot (gps_delay_s says how long
+    // it took), including just after the camera is closed. A photo that gets no position keeps the reason (gps_issue: denied,
+    // unavailable, waiting, unsupported or library), so its photo screen can say why.
+    const LATE_MS = 60000;
+    let gpsIssue = navigator.geolocation ? 'waiting' : 'unsupported';
+    let pending = []; // photos taken before the first fix: { id, at }
+    const fillPending = async (fix) => {
+      const list = pending; pending = [];
+      for (const x of list) {
+        const p = S.get('photos', x.id); // the stored row (a comment may have been added since)
+        if (!p || p.deleted_at || p.latitude != null) continue;
+        const late = Date.now() - x.at;
+        if (fix && late <= LATE_MS) {
+          p.latitude = fix.lat; p.longitude = fix.lng; p.gps_accuracy_m = fix.acc; p.gps_delay_s = Math.max(1, Math.round(late / 1000)); p.gps_issue = null;
+        } else p.gps_issue = gpsIssue === null ? 'waiting' : gpsIssue;
+        await S.save('photos', p);
+      }
+    };
+    const gotFix = (pos) => {
+      gps = { lat: pos.coords.latitude, lng: pos.coords.longitude, acc: pos.coords.accuracy };
+      gpsIssue = null;
+      if (pending.length) fillPending(gps);
+    };
+    const noFix = (err) => {
+      if (gps) return; // keep the last good position
+      gpsIssue = err && err.code === 1 ? 'denied' : err && err.code === 2 ? 'unavailable' : 'waiting';
+      if (gpsIssue === 'denied' && pending.length) fillPending(null); // the device won't give one, so stop waiting
+    };
     if (navigator.geolocation) {
       try {
-        watchId = navigator.geolocation.watchPosition((pos) => { gps = { lat: pos.coords.latitude, lng: pos.coords.longitude, acc: pos.coords.accuracy }; },
-          () => {}, { enableHighAccuracy: true, maximumAge: 15000, timeout: 20000 });
-      } catch (e) { /* no GPS */ }
+        watchId = navigator.geolocation.watchPosition(gotFix, noFix, { enableHighAccuracy: true, maximumAge: 15000, timeout: 20000 });
+      } catch (e) { gpsIssue = 'unsupported'; }
     }
 
-    // where: the position to record; by default this device's position right now (the photo was just taken here)
-    async function addBlob(blob, where) {
-      last = await S.addPhoto({ jobId, locationId: locId, blob, gps: where === undefined ? gps : where });
+    // where: the position to record; by default this device's position right now (the photo was just taken here).
+    // issue: why there's no position, if there isn't one
+    async function addBlob(blob, where, issue) {
+      const live = where === undefined;
+      const at = Date.now();
+      last = await S.addPhoto({ jobId, locationId: locId, blob, gps: live ? gps : where });
+      if (last.latitude == null) {
+        last.gps_issue = issue || (live ? gpsIssue || 'waiting' : 'library');
+        await S.save('photos', last);
+        if (live && last.gps_issue === 'waiting') pending.push({ id: last.id, at }); // filled in when the position arrives
+      }
       if (before) { last.pre_id = before.id; await S.save('photos', last); before = BF.nextFor(job, locId, before.id); paintBefore(); } // matched to the before photo shown
       await L.plans.carry(last); // same spot as the last pinned photo in this location, so it's one tap per location
       if (job.status === 'draft') { job.status = 'on_site'; await S.save('jobs', job); }
@@ -136,7 +172,9 @@
         // where it was taken: the position the camera wrote into the photo if there is one; a photo just taken with the phone's
         // camera uses this device's position; an older library photo without one gets none, rather than where you are now
         const own = await L.images.exifGps(f);
-        await addBlob(f, own || (fromLibrary ? null : gps));
+        if (own) await addBlob(f, own);
+        else if (fromLibrary) await addBlob(f, null, 'library');
+        else await addBlob(f); // just taken with the device's camera: this device's position, as for the shutter
       }
       if (list.length > 1) UI.toast(list.length + ' photos added to ' + locName());
     }
@@ -211,6 +249,13 @@
       document.removeEventListener('keydown', onKey);
       if (stream) stream.getTracks().forEach((t) => t.stop());
       if (watchId !== null && navigator.geolocation) navigator.geolocation.clearWatch(watchId);
+      // closed straight after a shot, before the position came: one last try for those photos
+      if (pending.length && navigator.geolocation && gpsIssue !== 'denied') {
+        navigator.geolocation.getCurrentPosition(
+          (pos) => fillPending({ lat: pos.coords.latitude, lng: pos.coords.longitude, acc: pos.coords.accuracy }),
+          (err) => { if (err && err.code === 1) gpsIssue = 'denied'; else if (err && err.code === 2) gpsIssue = 'unavailable'; fillPending(null); },
+          { enableHighAccuracy: true, maximumAge: 15000, timeout: LATE_MS });
+      }
     };
   };
 })(window.Lapis);

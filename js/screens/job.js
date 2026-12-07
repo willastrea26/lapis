@@ -301,13 +301,63 @@
     if (tab === 'report') return renderReport(job, el);
   };
 
+  // ---------- Add more photos (computer): the iPad shared the job again; drop in the new zip, or the folder it unzips to ----------
+  // Only photos not here yet are added (js/send.js, SEND.addNew); the ones here keep the comments and changes made on this computer.
+  function addMorePhotos(job) {
+    const SEND = L.send;
+    const s = UI.sheet({ title: 'Add more photos to ' + job.job_number,
+      body: '<p class="small muted add-more-intro">Share everything again on the iPad, then drop the new zip here, or the folder it unzips to. ' +
+          'Only photos that aren’t here yet are added. The ones already here keep your comments and changes.</p>' +
+        '<label class="plan-drop" data-drop><input type="file" accept=".zip,application/zip,application/x-zip-compressed" hidden data-zip>' + UI.icon.folder +
+          '<span class="dz-mouse"><b>Choose the zip</b> or drag the zip or folder here</span><span class="dz-touch"><b>Choose the zip</b></span>' +
+          '<span class="small muted">' + U.esc(SEND.zipName(job)) + '</span></label>' +
+        '<p class="small muted add-more-alt" data-alt>Unzipped it? <label class="link-btn">Choose the folder<input type="file" webkitdirectory hidden data-dir></label></p>' +
+        '<div class="pdf-progress" hidden data-prog><span class="bar"><i style="width:0%"></i></span><p class="small muted" data-msg>Reading it…</p></div>' });
+    const q = (sel) => s.el.querySelector(sel);
+    const busy = (on) => { q('[data-drop]').hidden = on; q('[data-alt]').hidden = on; q('[data-prog]').hidden = !on; };
+    const run = async (read) => {
+      busy(true);
+      const bar = q('.bar i'), msg = q('[data-msg]');
+      try {
+        const r = await SEND.addNew(job, await read(), (t, f) => { msg.textContent = t; if (f != null) bar.style.width = Math.round(f * 100) + '%'; });
+        s.close();
+        UI.toast(r.added ? U.plural(r.added, 'new photo') + ' added' + (r.kept ? ', ' + r.kept + ' already here left as they were' : '')
+          : 'Nothing new: ' + (r.kept === 1 ? 'the photo in it is' : 'all ' + r.kept + ' photos in it are') + ' already here');
+        L.router.refresh();
+      } catch (e) {
+        console.warn('Add more photos', e);
+        busy(false); UI.toast(e.message || 'Couldn’t read that');
+      }
+    };
+    q('[data-zip]').addEventListener('change', (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) run(() => L.zip.read(f)); });
+    q('[data-dir]').addEventListener('change', (e) => { const fs = Array.from(e.target.files || []); e.target.value = ''; if (fs.length) run(async () => SEND.fromFiles(fs)); });
+    // drag and drop: a zip, or a folder (read before the drop is over, while the browser still lets go of it)
+    const z = q('[data-drop]'), back = s.el.closest('.sheet-backdrop');
+    ['dragenter', 'dragover'].forEach((ev) => back.addEventListener(ev, (e) => { e.preventDefault(); z.classList.toggle('over', z.contains(e.target)); }));
+    back.addEventListener('dragleave', (e) => { if (!z.contains(e.relatedTarget)) z.classList.remove('over'); });
+    back.addEventListener('drop', (e) => { // anywhere on the box, so a near miss doesn't open the file in the browser
+      e.preventDefault(); z.classList.remove('over');
+      const dt = e.dataTransfer; if (!dt) return;
+      const dir = Array.from(dt.items || []).map((i) => (i.webkitGetAsEntry ? i.webkitGetAsEntry() : null)).find((x) => x && x.isDirectory);
+      const zip = Array.from(dt.files || []).find((f) => /\.zip$/i.test(f.name));
+      if (dir) run(() => SEND.readDir(dir));
+      else if (zip) run(() => L.zip.read(zip));
+      else UI.toast('Drop the zip from the iPad, or the folder it unzips to');
+    });
+  }
+
   // ---------- photos tab ----------
   function renderPhotos(job, el) {
     const S = L.store;
     const ordered = S.reportOrder(job.id);
     const st = S.stats(job.id);
+    // the computer: photos the iPad took after the job came in are added from its updated zip
+    const more = !UI.field() && S.canEditJob(job);
+    const moreBtn = (cls) => '<button type="button" class="btn ' + cls + '" data-more>' + UI.icon.plus + 'Add more photos</button>';
+    el.addEventListener('click', (e) => { if (e.target.closest('[data-more]')) addMorePhotos(job); });
     if (!ordered.length) {
-      el.innerHTML = UI.empty('scene:rail', 'No photos yet', 'Tap “Take photos” to start. Pick the location first, then shoot.');
+      el.innerHTML = UI.empty('scene:rail', 'No photos yet', more ? 'Photos come from the iPad. When it shares the job, add them here from its zip.' : 'Tap “Take photos” to start. Pick the location first, then shoot.',
+        more ? moreBtn('btn-blue') : '');
       return;
     }
     const num = new Map(ordered.map((p, i) => [p.id, i + 1]));
@@ -346,7 +396,8 @@
             '<button type="button" data-view="gallery"' + (view === 'gallery' ? ' class="on"' : '') + '>Gallery</button></div>' +
           '<div class="review-cta"><div class="progress"><span style="width:' + Math.round((st.done / st.total) * 100) + '%"></span></div>' +
           '<span class="small muted">' + st.done + '/' + st.total + ' commented</span></div>' +
-          (st.todo && S.canEditJob(job) ? '<a class="btn btn-blue btn-block" href="#/job/' + job.id + '/review">' + UI.icon.review + 'Comment ' + U.plural(st.todo, 'photo') + '</a>' : '') + '</div>' +
+          (st.todo && S.canEditJob(job) ? '<a class="btn btn-blue btn-block" href="#/job/' + job.id + '/review">' + UI.icon.review + 'Comment ' + U.plural(st.todo, 'photo') + '</a>' : '') +
+          (more ? moreBtn('btn-ghost') : '') + '</div>' +
         (view === 'gallery' ? gallery() : byLocation());
       UI.hydrate(el);
     };

@@ -9,7 +9,8 @@
      Lapis data/Plan 1.png                     (the site plans)
      Lapis data/Originals/, Lapis data/Before/ (marked-up photos as taken; a post-construction survey's before photos)
    It's saved to Dropbox from the Share menu; the PDF can be shared on its own to email.
-   The computer opens the zip (Open project) to review the job. Finish and archive saves the job's folder (the final report
+   The computer opens the zip (Open project) to review the job. If the iPad shares it again with more photos, Add more photos
+   (the project's Photos tab) brings in just the new ones, from the zip or the folder it unzips to. Finish and archive saves the job's folder (the final report
    and the Photos folder) into the Dropbox folder chosen on the computer, which the Dropbox app uploads. */
 (function (L) {
   'use strict';
@@ -107,22 +108,20 @@
   };
   SEND.size = (b) => (b >= 1048576 ? (b / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB');
 
-  // ---- Open project: a job's zip back into Lapis (the computer opening what the iPad sent) ----
-  // Resolves to the job. Asks before replacing a copy already on this device.
-  SEND.openZip = async (file, onStep) => {
-    const s = S();
-    if (onStep) onStep('Opening ' + file.name);
-    const all = await L.zip.read(file);
+  // ---- reading what the iPad shared: its zip, or the folder it unzips to ----
+  // all: { 'Photos/Photo 001 - Front elevation.jpg': Blob, … }, named by their path inside the zip or folder.
+  // Resolves to { root, d }: root is where Lapis data sits (a zip re-packed in its own folder still opens), d is lapis-job.json.
+  async function readJob(all, notLapis) {
     const key = Object.keys(all).find((k) => /(^|\/)Lapis data\/lapis-job\.json$/i.test(k));
-    if (!key) throw new Error('That zip isn’t a Lapis project. Open the zip made by Send to office.');
-    const root = key.slice(0, key.length - 'Lapis data/lapis-job.json'.length); // a zip re-packed in its own folder still opens
+    if (!key) throw new Error(notLapis);
+    const root = key.slice(0, key.length - 'Lapis data/lapis-job.json'.length);
     const d = JSON.parse(await all[key].text());
-    if (!d || !d.job || !d.job.id) throw new Error('That zip isn’t a Lapis project');
-    const here = s.get('jobs', d.job.id);
-    if (here && !here.deleted_at && !(await L.UI.confirm('Replace ' + here.job_number + '?', 'This computer already has ' + here.job_number +
-      '. Opening the zip replaces it with the copy in the zip, and changes made here are lost.', 'Replace'))) return null;
-    // people: matched by email, then name; anyone new joins this device's team
-    const map = {};
+    if (!d || !d.job || !d.job.id) throw new Error(notLapis);
+    return { root, d };
+  }
+  // the people in it: matched to this device's team by email, then name; anyone new joins the team. Resolves to their id here.
+  async function teamFrom(d) {
+    const s = S(), map = {};
     for (const p of d.people || []) {
       const mine = s.all('profiles').find((x) => (p.email && (x.email || '').toLowerCase() === p.email.toLowerCase()) || x.full_name === p.full_name);
       if (mine) { map[p.id] = mine.id; continue; }
@@ -130,7 +129,87 @@
       if (!s.all('memberships').some((m) => m.user_id === p.id)) await s.saveQuiet('memberships', { id: s.org().id + ':' + p.id, org_id: s.org().id, user_id: p.id, role: 'admin', active: true });
       map[p.id] = p.id;
     }
-    const who = (id) => (id && map[id]) || id || null;
+    return (id) => (id && map[id]) || id || null;
+  }
+  // a photo's picture: the Photos file is the marked copy if it's been marked up, and the photo as taken is in Lapis data/Originals
+  async function putPhoto(all, root, row, file) {
+    const s = S(), blob = all[root + file];
+    if (!blob) return;
+    const jpg = new Blob([blob], { type: 'image/jpeg' });
+    const orig = row.marked ? all[root + 'Lapis data/Originals/' + row.id + '.jpg'] : null;
+    if (row.marked) await s.putFile('photos', s.photoPath(row, 'marked'), jpg);
+    await s.putFile('photos', s.photoPath(row, 'original'), orig ? new Blob([orig], { type: 'image/jpeg' }) : jpg);
+    const th = await L.images.resize(jpg, 360, 0.78);
+    await s.putFile('photos', s.photoPath(row, 'thumb'), th.blob);
+  }
+  const putPlan = async (all, root, f) => {
+    const row = Object.assign({}, f); delete row.file;
+    const blob = all[root + f.file];
+    if (blob) await S().putFile('floor-plans', row.image_path, new Blob([blob], { type: /\.png$/i.test(f.file) ? 'image/png' : 'image/jpeg' }));
+    await S().saveQuiet('floor_plans', row);
+  };
+
+  // a folder chosen with the folder picker: each file knows its path inside it
+  SEND.fromFiles = (files) => { const all = {}; Array.from(files).forEach((f) => { all[f.webkitRelativePath || f.name] = f; }); return all; };
+  // a folder dragged in: walked through, its files named by their path inside it
+  SEND.readDir = async (dir) => {
+    const all = {};
+    const walk = async (d, path) => {
+      const r = d.createReader();
+      for (;;) {
+        const batch = await new Promise((ok, no) => r.readEntries(ok, no)); // comes in batches until an empty one
+        if (!batch.length) return;
+        for (const e of batch) {
+          if (e.isDirectory) await walk(e, path + e.name + '/');
+          else all[path + e.name] = await new Promise((ok, no) => e.file(ok, no));
+        }
+      }
+    };
+    await walk(dir, '');
+    return all;
+  };
+
+  // ---- Add more photos (computer): the iPad's updated zip, or its folder, into the project already here ----
+  // Only what isn't here yet comes in: new photos, and the locations and plans they need. Everything already here stays as it
+  // is, with the comments and changes made on this computer; a photo removed here stays removed. Resolves to { added, kept }.
+  SEND.addNew = async (job, all, onStep) => {
+    const s = S();
+    const { root, d } = await readJob(all, 'That isn’t a Lapis project. Use the zip the iPad shared, or the folder it unzips to.');
+    if (d.job.id !== job.id) throw new Error(d.job.job_number === job.job_number
+      ? 'That’s a separate ' + job.job_number + ', set up on its own on the iPad, so its photos can’t be matched to this one.'
+      : 'That’s ' + (d.job.job_number || 'another project') + (d.job.title ? ' (' + d.job.title + ')' : '') + ', not ' + job.job_number + '.');
+    const who = await teamFrom(d);
+    const here = (t, id) => (s.data[t] || []).some((r) => r.id === id); // removed ones count: they stay removed
+    for (const l of d.locations || []) if (!here('locations', l.id)) await s.saveQuiet('locations', l);
+    for (const f of d.floor_plans || []) if (!here('floor_plans', f.id)) await putPlan(all, root, f);
+    const fresh = (d.photos || []).filter((p) => !here('photos', p.id));
+    for (let i = 0; i < fresh.length; i++) {
+      if (onStep) onStep('Adding photo ' + (i + 1) + ' of ' + fresh.length, (i + 1) / fresh.length);
+      const row = Object.assign({}, fresh[i], { created_by: who(fresh[i].created_by) });
+      delete row.file; delete row.report_no;
+      await s.saveQuiet('photos', row);
+      await putPhoto(all, root, row, fresh[i].file);
+    }
+    // post-construction: any before photo the new ones are matched to that isn't here yet
+    for (const b of L.before.list(job)) {
+      const f = all[root + 'Lapis data/Before/' + b.id + '.jpg'];
+      if (f && !(await s.getFile('photos', L.before.path(job, b)))) await s.putFile('photos', L.before.path(job, b), new Blob([f], { type: 'image/jpeg' }));
+    }
+    if (fresh.length) { job.updated_at = U.nowISO(); await s.saveQuiet('jobs', job); }
+    return { added: fresh.length, kept: (d.photos || []).length - fresh.length };
+  };
+
+  // ---- Open project: a job's zip back into Lapis (the computer opening what the iPad sent) ----
+  // Resolves to the job. Asks before replacing a copy already on this device.
+  SEND.openZip = async (file, onStep) => {
+    const s = S();
+    if (onStep) onStep('Opening ' + file.name);
+    const all = await L.zip.read(file);
+    const { root, d } = await readJob(all, 'That zip isn’t a Lapis project. Open the zip made by Send to office.');
+    const here = s.get('jobs', d.job.id);
+    if (here && !here.deleted_at && !(await L.UI.confirm('Replace ' + here.job_number + '?', 'This computer already has ' + here.job_number +
+      '. Opening the zip replaces it with the copy in the zip, and changes made here are lost.', 'Replace'))) return null;
+    const who = await teamFrom(d);
     const job = Object.assign({}, d.job, { org_id: s.org().id, opened_at: U.nowISO(), deleted_at: null, archived_at: null, archived_by: null });
     ['surveyor_id', 'report_by_id', 'approver_id', 'created_by', 'field_done_by'].forEach((k) => { if (job[k]) job[k] = who(job[k]); });
     if (!s.get('report_templates', job.template_id)) job.template_id = (s.all('report_templates')[0] || {}).id;
@@ -151,28 +230,14 @@
       const row = Object.assign({}, photos[i], { created_by: who(photos[i].created_by) });
       delete row.file; delete row.report_no;
       await s.saveQuiet('photos', row);
-      const blob = all[root + photos[i].file];
-      if (blob) {
-        const jpg = new Blob([blob], { type: 'image/jpeg' });
-        // a marked-up photo: the Photos file is the marked copy, and the photo as taken is in Lapis data/Originals
-        const orig = row.marked ? all[root + 'Lapis data/Originals/' + row.id + '.jpg'] : null;
-        if (row.marked) await s.putFile('photos', s.photoPath(row, 'marked'), jpg);
-        await s.putFile('photos', s.photoPath(row, 'original'), orig ? new Blob([orig], { type: 'image/jpeg' }) : jpg);
-        const th = await L.images.resize(jpg, 360, 0.78);
-        await s.putFile('photos', s.photoPath(row, 'thumb'), th.blob);
-      }
+      await putPhoto(all, root, row, photos[i].file);
     }
     // post-construction: the before photos
     for (const b of L.before.list(job)) {
       const f = all[root + 'Lapis data/Before/' + b.id + '.jpg'];
       if (f) await s.putFile('photos', L.before.path(job, b), new Blob([f], { type: 'image/jpeg' }));
     }
-    for (const f of d.floor_plans || []) {
-      const row = Object.assign({}, f); delete row.file;
-      const blob = all[root + f.file];
-      if (blob) await s.putFile('floor-plans', row.image_path, new Blob([blob], { type: /\.png$/i.test(f.file) ? 'image/png' : 'image/jpeg' }));
-      await s.saveQuiet('floor_plans', row);
-    }
+    for (const f of d.floor_plans || []) await putPlan(all, root, f);
     const fresh = s.get('jobs', job.id) || job;
     fresh.updated_at = U.nowISO();
     await s.saveQuiet('jobs', fresh);

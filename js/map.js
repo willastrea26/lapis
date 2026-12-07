@@ -101,6 +101,47 @@
       });
       return () => { gone = true; if (map) map.remove(); };
     },
+
+    // One photo's spot, on its photo screen: a small satellite map with the pin where it was taken, a faint ring for how sure the
+    // GPS was, and the site outline when one was drawn and the photo is on or near the site (then the map shows the whole site).
+    // A photo with no position says why, when the camera knew. Returns a cleanup function, or null.
+    spot(el, photo, job) {
+      if (photo.latitude == null || photo.longitude == null) {
+        el.innerHTML = '<div class="pspot-none">' + UI.icon.pin + '<div><b>No location recorded</b><small>' + U.esc(WHY[photo.gps_issue] || WHY.other) + '</small></div></div>';
+        return null;
+      }
+      const at = [photo.latitude, photo.longitude], acc = photo.gps_accuracy_m;
+      el.innerHTML = '<div class="pspot"><div class="pspot-canvas"></div><div class="pspot-status">Loading the map…</div></div>' +
+        '<p class="pspot-meta">' + at[0].toFixed(6) + ', ' + at[1].toFixed(6) + (acc ? ' · within ' + Math.round(acc) + ' m' : '') +
+          (photo.gps_delay_s ? ' · found ' + photo.gps_delay_s + ' s after the photo' : '') + '</p>';
+      const status = el.querySelector('.pspot-status');
+      let map = null, gone = false;
+      load().then((LF) => {
+        if (gone || !el.isConnected) return;
+        map = LF.map(el.querySelector('.pspot-canvas'), { zoomControl: false, maxZoom: 21, scrollWheelZoom: false, center: at, zoom: 19 });
+        LF.control.zoom({ position: 'topright' }).addTo(map);
+        LF.tileLayer(LAYERS.satellite.url, { attribution: LAYERS.satellite.attr, maxNativeZoom: 19, maxZoom: 21 }).addTo(map);
+        const outline = Array.isArray(job.site_boundary) && job.site_boundary.length >= 3 && L.siteMap.near(job, at[0], at[1]) ? job.site_boundary : null;
+        if (outline) LF.polygon(outline, { color: '#fff', weight: 2, fillColor: '#1F68DB', fillOpacity: 0.2, interactive: false }).addTo(map);
+        if (acc > 3) LF.circle(at, { radius: acc, color: '#fff', weight: 1.5, opacity: 0.9, fillColor: '#fff', fillOpacity: 0.16, interactive: false }).addTo(map);
+        LF.marker(at, { icon: pin(LF), interactive: false, keyboard: false }).addTo(map);
+        const ring = LF.latLng(at).toBounds(Math.max(50, (acc || 0) * 2.6)); // metres across: the pin with room round it, or the whole ring
+        map.fitBounds(outline ? LF.latLngBounds(outline).extend(ring) : ring, { padding: [22, 22], maxZoom: 19 });
+        status.remove();
+      }).catch(() => {
+        status.textContent = 'The map needs an internet connection. The location is saved with the photo.';
+      });
+      return () => { gone = true; if (map) map.remove(); };
+    },
+  };
+  // why a photo has no position (gps_issue, kept by the camera)
+  const WHY = {
+    denied: 'Location was blocked for Lapis when this was taken. On the iPad: Settings › Privacy & Security › Location Services › Safari Websites › While Using the App.',
+    unavailable: 'The device couldn’t work out where it was (no GPS, mobile or Wi-Fi signal to go on).',
+    waiting: 'The device was still finding its position when this was taken, and didn’t find it within a minute.',
+    unsupported: 'The device that took it doesn’t give its location to Lapis.',
+    library: 'Added from the photo library, and the photo had no location in it.',
+    other: 'The device didn’t give Lapis a position for this one.',
   };
 
   // ---------- the site box: a small satellite map of a project's site (New project, and a project's Details) ----------
@@ -414,7 +455,7 @@
 
   // ---------- the site plan for the report: a fixed aerial picture of the site ----------
   // The satellite pictures are stitched onto a canvas (twice the printed size, so it prints sharply). On top: the outline drawn
-  // in the site box (or the pin, if no outline was drawn), a north arrow, a scale bar and the imagery credit.
+  // in the site box (or a ring on the address, if no outline was drawn), a north arrow, a scale bar and the imagery credit.
   // Resolves to a JPEG data URL, or null when there's no site location or the pictures can't load (offline).
   const worldPx = (lat, lng, z) => { // Web Mercator, in pixels at zoom z
     const n = 256 * 2 ** z, s = Math.sin(lat * rad);
@@ -466,23 +507,17 @@
       g.drawImage(t.img, x, y, size, size);
     });
 
+    // drawn the way a site plan in a report is marked up: the site in a plain red line, black-and-white north arrow and scale bar
+    const RED = '#E0261B', INK = '#1D2741';
     if (outline) {
       g.beginPath();
       outline.forEach((p, i) => { const q = at(p[0], p[1]); if (i) g.lineTo(q[0], q[1]); else g.moveTo(q[0], q[1]); });
       g.closePath();
-      g.fillStyle = 'rgba(31,104,219,.3)'; g.fill();
-      g.lineJoin = 'round';
-      g.strokeStyle = 'rgba(0,20,45,.45)'; g.lineWidth = 6 * R; g.stroke();
-      g.strokeStyle = '#fff'; g.lineWidth = 2.75 * R; g.stroke();
-    } else {
-      const q = at(job.latitude, job.longitude), k = 1.25 * R;
-      g.save(); g.translate(q[0] - 14 * k, q[1] - 38 * k); g.scale(k, k);
-      g.shadowColor = 'rgba(0,0,0,.4)'; g.shadowBlur = 4;
-      g.fillStyle = '#1F68DB'; g.strokeStyle = '#fff'; g.lineWidth = 1.6;
-      const body = new Path2D('M14 1.5C7.1 1.5 1.5 7 1.5 13.9c0 8.9 11 22.6 11.5 23.2a1.3 1.3 0 0 0 2 0c.5-.6 11.5-14.3 11.5-23.2C26.5 7 20.9 1.5 14 1.5z');
-      g.fill(body); g.shadowColor = 'transparent'; g.stroke(body);
-      g.beginPath(); g.arc(14, 14, 4.6, 0, Math.PI * 2); g.fillStyle = '#fff'; g.fill();
-      g.restore();
+      g.lineJoin = 'miter'; g.strokeStyle = RED; g.lineWidth = 2.5 * R; g.stroke();
+    } else { // no outline drawn: a red ring on the site address
+      const q = at(job.latitude, job.longitude);
+      g.strokeStyle = RED; g.lineWidth = 2.5 * R; g.beginPath(); g.arc(q[0], q[1], 9 * R, 0, Math.PI * 2); g.stroke();
+      g.fillStyle = RED; g.beginPath(); g.arc(q[0], q[1], 2.5 * R, 0, Math.PI * 2); g.fill();
     }
 
     const font = getComputedStyle(document.body).fontFamily;
@@ -503,38 +538,39 @@
         }
         return out.join(', ');
       };
-      g.font = '600 ' + 10.5 * R + 'px ' + font; g.textAlign = 'center'; g.textBaseline = 'middle';
+      // the same numbered pins as the floor plan in the report: blue, white number, a small point down to the spot
+      g.font = '500 ' + 10 * R + 'px ' + font; g.textAlign = 'center'; g.textBaseline = 'middle';
       groups.forEach((gr) => {
-        const t = label(gr.ns), tw = Math.max(18 * R, g.measureText(t).width + 12 * R), th = 18 * R;
-        const x = gr.x - tw / 2, y = gr.y - th - 6 * R; // the marker sits above its spot, with a point down to it
-        g.save(); g.shadowColor = 'rgba(0,0,0,.35)'; g.shadowBlur = 4 * R;
+        const t = label(gr.ns), tw = Math.max(18 * R, g.measureText(t).width + 10 * R), th = 18 * R;
+        const x = gr.x - tw / 2, y = gr.y - th - 6 * R;
         g.fillStyle = '#1F68DB'; g.beginPath(); g.roundRect(x, y, tw, th, th / 2); g.fill();
-        g.beginPath(); g.moveTo(gr.x - 4.5 * R, y + th - 1); g.lineTo(gr.x, gr.y); g.lineTo(gr.x + 4.5 * R, y + th - 1); g.closePath(); g.fill();
-        g.restore();
-        g.strokeStyle = '#fff'; g.lineWidth = 1.5 * R; g.beginPath(); g.roundRect(x, y, tw, th, th / 2); g.stroke();
+        g.beginPath(); g.moveTo(gr.x - 4 * R, y + th - 1); g.lineTo(gr.x, y + th + 5 * R); g.lineTo(gr.x + 4 * R, y + th - 1); g.closePath(); g.fill();
         g.fillStyle = '#fff'; g.fillText(t, gr.x, y + th / 2 + 0.5 * R);
-        g.beginPath(); g.arc(gr.x, gr.y, 2.2 * R, 0, Math.PI * 2); g.fillStyle = '#fff'; g.fill();
       });
       g.textBaseline = 'alphabetic';
     }
-    const chip = (x, y, cw, ch) => { g.fillStyle = 'rgba(255,255,255,.94)'; g.beginPath(); g.roundRect(x, y, cw, ch, 6 * R); g.fill(); };
-    // north arrow, top right (the pictures are always north-up)
-    const nx = W - 16 * R - 38 * R, ny = 16 * R;
-    chip(nx, ny, 38 * R, 50 * R);
-    g.fillStyle = '#10284A'; g.beginPath();
-    g.moveTo(nx + 19 * R, ny + 8 * R); g.lineTo(nx + 27 * R, ny + 28 * R); g.lineTo(nx + 19 * R, ny + 24 * R); g.lineTo(nx + 11 * R, ny + 28 * R); g.closePath(); g.fill();
-    g.font = '600 ' + 12 * R + 'px ' + font; g.textAlign = 'center'; g.textBaseline = 'alphabetic';
-    g.fillText('N', nx + 19 * R, ny + 43 * R);
-    // scale bar, bottom left: a round length about 100 to 140 px long on the page
+    const box = (x, y, bw, bh) => { // white, square, with a thin outline
+      g.fillStyle = '#fff'; g.fillRect(x, y, bw, bh);
+      g.strokeStyle = INK; g.lineWidth = R; g.strokeRect(x + R / 2, y + R / 2, bw - R, bh - R);
+    };
+    // north arrow, top right (the pictures are always north-up): an arrowhead, half black and half white, under an N
+    const nw = 34 * R, nh = 48 * R, nx = W - 14 * R - nw, ny = 14 * R, ncx = nx + nw / 2;
+    box(nx, ny, nw, nh);
+    g.font = '600 ' + 11 * R + 'px ' + font; g.textAlign = 'center'; g.fillStyle = INK;
+    g.fillText('N', ncx, ny + 15 * R);
+    const tipY = ny + 20 * R, baseY = ny + 41 * R, notchY = ny + 35 * R, hw = 7 * R;
+    g.beginPath(); g.moveTo(ncx, tipY); g.lineTo(ncx - hw, baseY); g.lineTo(ncx, notchY); g.closePath(); g.fill();
+    g.beginPath(); g.moveTo(ncx, tipY); g.lineTo(ncx + hw, baseY); g.lineTo(ncx, notchY); g.lineTo(ncx - hw, baseY); g.closePath();
+    g.lineJoin = 'miter'; g.lineWidth = R; g.strokeStyle = INK; g.stroke();
+    // scale bar, bottom left: a round length about 100 to 140 px long on the page, in four alternating black and white parts
     const mPerPx = (Math.cos(job.latitude * rad) * 40075016.7 / (256 * 2 ** z)) / s * R;
     const len = [5, 10, 20, 25, 50, 100, 200, 250, 500, 1000].filter((m) => m / mPerPx <= 140).pop() || 5;
-    const bw = len / mPerPx * R, bx = 16 * R, by = H - 16 * R - 34 * R;
-    chip(bx, by, bw + 28 * R, 34 * R);
-    g.fillStyle = '#10284A';
-    g.fillRect(bx + 14 * R, by + 22 * R, bw, 3 * R);
-    g.fillRect(bx + 14 * R, by + 17 * R, 1.5 * R, 8 * R); g.fillRect(bx + 14 * R + bw - 1.5 * R, by + 17 * R, 1.5 * R, 8 * R);
-    g.font = '500 ' + 10.5 * R + 'px ' + font; g.textAlign = 'left';
-    g.fillText('0', bx + 12 * R, by + 14 * R); g.textAlign = 'right'; g.fillText(len + ' m', bx + 16 * R + bw, by + 14 * R);
+    const bw = len / mPerPx * R, sh = 32 * R, sx = 14 * R, sy = H - 14 * R - sh, b0 = sx + 18 * R, barY = sy + 19 * R, barH = 5 * R;
+    box(sx, sy, bw + 36 * R, sh);
+    for (let i = 0; i < 4; i++) { g.fillStyle = i % 2 ? '#fff' : INK; g.fillRect(b0 + bw * i / 4, barY, bw / 4, barH); }
+    g.strokeStyle = INK; g.lineWidth = R; g.strokeRect(b0, barY, bw, barH);
+    g.font = '500 ' + 9.5 * R + 'px ' + font; g.fillStyle = INK; g.textAlign = 'center';
+    g.fillText('0', b0, sy + 14 * R); g.fillText(String(len / 2), b0 + bw / 2, sy + 14 * R); g.fillText(len + ' m', b0 + bw, sy + 14 * R);
     // imagery credit, bottom right
     g.font = 8.5 * R + 'px ' + font; g.textAlign = 'right';
     const credit = LAYERS.satellite.attr, cw = g.measureText(credit).width + 12 * R;

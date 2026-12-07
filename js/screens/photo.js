@@ -34,9 +34,8 @@
         L.before.block(job, photo) + // post-construction: the matching before photo, and how it compares
         '<div class="label-caps form-section">Comment</div>' + UI.composer.html(photo) +
         '<div class="label-caps form-section">On the plan</div><div class="plan-picker"></div>' +
+        '<div class="label-caps form-section">On the map</div><div class="pspot-mount"></div>' +
         '<div class="label-caps form-section">In the report</div>' +
-        '<label class="field"><span>Classification (AS 4349, optional)</span><select data-cls' + (canEdit ? '' : ' disabled') + '><option value="">None</option>' +
-          S.all('classifications').sort(U.byOrder).map((c) => '<option' + (c.name === photo.classification ? ' selected' : '') + '>' + U.esc(c.name) + '</option>').join('') + '</select></label>' +
         '<label class="switch"><input type="checkbox" data-inc' + (photo.include_in_report !== false ? ' checked' : '') + (canEdit ? '' : ' disabled') + '><span>Include this photo in the report</span></label>' +
         (canEdit ? '<button class="btn btn-danger btn-block" data-del style="margin-top:22px">' + UI.icon.trash + 'Delete photo</button>' : '') +
       '</div></div></main>';
@@ -47,6 +46,7 @@
     L.markup.bindTools(page, photo);
     L.before.bind(page, job, photo);
     L.plans.picker(U.$('.plan-picker', page), photo); // tap the plan where this photo was taken
+    const spot = L.photoMap.spot(U.$('.pspot-mount', page), photo, job); // where it was taken, on a satellite map (js/map.js)
 
     L.view.addEventListener('click', async (e) => {
       const go = e.target.closest('[data-go]');
@@ -62,7 +62,6 @@
         location.hash = next ? '#/photo/' + next.id : '#/job/' + job.id + '/photos';
       }
     });
-    U.$('[data-cls]').addEventListener('change', async (e) => { photo.classification = e.target.value || null; await S.save('photos', photo); });
     U.$('[data-inc]').addEventListener('change', async (e) => { photo.include_in_report = e.target.checked; await S.save('photos', photo); UI.toast(e.target.checked ? 'Included in report' : 'Left out of report'); });
 
     // arrow keys move between photos on a keyboard
@@ -72,6 +71,6 @@
       if (e.key === 'ArrowRight' && next) { await api.flush(); location.hash = '#/photo/' + next.id; }
     };
     document.addEventListener('keydown', onKey);
-    return () => { document.removeEventListener('keydown', onKey); api.destroy(); };
+    return () => { document.removeEventListener('keydown', onKey); api.destroy(); if (spot) spot(); };
   };
 })(window.Lapis);

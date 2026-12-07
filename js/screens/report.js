@@ -76,36 +76,25 @@
     const wxAt = (job.latitude != null ? [job.latitude, job.longitude] : (photos.find((p) => p.latitude != null) || null));
     const wxPos = Array.isArray(wxAt) ? wxAt : wxAt ? [wxAt.latitude, wxAt.longitude] : null;
 
-    // Defect summary on the Site Particulars page: a count of the photos in each classification
-    const defects = photos.map((p, i) => ({ p, n: i + 1 })).filter((d) => d.p.classification);
-    const classNames = S.all('classifications').sort(U.byOrder).map((c) => c.name);
-    defects.forEach((d) => { if (!classNames.includes(d.p.classification)) classNames.push(d.p.classification); });
-    // counts across one row: a column for each classification, then the total
-    const counts = '<table class="rp-table std rp-count"><tr>' + classNames.map((c) => '<th>' + esc(c) + '</th>').join('') + '<th class="tot">Total</th></tr><tr>' +
-      classNames.map((c) => { const k = defects.filter((d) => d.p.classification === c).length; return '<td' + (k ? '' : ' class="nil"') + '>' + k + '</td>'; }).join('') +
-      '<td class="tot">' + defects.length + '</td></tr></table>';
-    const others = photos.length - defects.length;
-    const sumIntro = '<p>' + (defects.length
-      ? 'The table counts the defects recorded during the inspection by classification. Each is described with its photograph in this report. ' +
-        'The remaining ' + U.plural(others, 'photo') + ' show' + (others === 1 ? 's' : '') + ' general views or areas with no visible defects.'
-      : 'No defects were recorded during the inspection. The photographs in this report show the condition of the property at the time.') + '</p>';
     const intro = 'This report has been prepared on behalf of the client for works relating to ' + (job.works_description || 'the proposed works') + '.';
     // post-construction, linked to the pre-construction survey: each photo beside the matching before photo, and a count of how they compare
     const BF = L.before, pairs = BF.linked(job);
-    const preOn = pairs && job.pre.inspection_date ? ' of ' + U.fmtDateLong(job.pre.inspection_date) : '';
-    const cmpNote = pairs ? 'This post-construction survey compares the property with the pre-construction survey' + preOn + ' (Job No: ' + job.pre.job_number + '). ' +
-      'Each photograph is shown beside the matching pre-construction photograph, and marked No change, New damage or Worse.' : '';
+    const preOn = pairs && job.pre.inspection_date ? ' undertaken on ' + U.fmtDateLong(job.pre.inspection_date) : '';
+    const cmpNote = pairs ? 'This post-construction survey should be read in conjunction with the pre-construction dilapidation survey' + preOn + ' (Job No: ' + job.pre.job_number + '). ' +
+      'Where available, each photograph is presented alongside the corresponding pre-construction photograph, with any change in condition noted.' : '';
     const cmp = pairs ? BF.counts(photos) : null;
-    const cmpBlock = pairs ? '<div class="rp-caps">Compared with the pre-construction survey:</div>' +
+    const cmpBlock = pairs ? '<div class="rp-caps">Comparison with pre-construction survey:</div>' +
       '<table class="rp-table std rp-count rp-cmp"><tr><th>No change</th><th>New damage</th><th>Worse</th><th>Not compared</th><th class="tot">Total</th></tr><tr>' +
-      ['none', 'new', 'worse', 'open'].map((k) => '<td' + (cmp[k] ? '' : ' class="nil"') + '>' + cmp[k] + '</td>').join('') + '<td class="tot">' + photos.length + '</td></tr></table>' : '';
-    const sumBlock = '<div class="rp-caps">Defect summary:</div>' + sumIntro + counts + cmpBlock;
-    const sumHere = (job.additional_notes || '').length + (job.works_description || '').length + (pairs ? 330 : 0) < 260; // room on the Site Particulars page
+      ['none', 'new', 'worse', 'open'].map((k) => '<td>' + cmp[k] + '</td>').join('') + '<td class="tot">' + photos.length + '</td></tr></table>' : '';
+    const sumBlock = cmpBlock; // (the defect summary that was here is gone: it isn't in Astrea's template)
+    // room for it on the Site Particulars page? (measured: with short notes it fits with about 60 px to spare, enough for a line
+    // or two more of notes and a two-line address)
+    const sumHere = (job.additional_notes || '').length + (job.works_description || '').length + (job.additional_notes ? 60 : 0) < 200;
     add('<h2 class="rp-h">1.3 Site Particulars</h2><table class="rp-table compact">' +
       '<tr><th>Address:</th><td colspan="3">' + esc([job.address, job.suburb].filter(Boolean).join(', ')) + '</td></tr>' +
       '<tr><th>State:</th><td>' + esc(job.state || '') + '</td><th style="width:18%">Postcode:</th><td>' + esc(job.postcode || '') + '</td></tr>' +
       '<tr><th>Date of Inspection:</th><td colspan="3">' + esc(U.fmtDateLong(job.inspection_date)) + (visit ? ', ' + visit : '') + '</td></tr>' +
-      (shot.length ? '<tr><th>Weather:</th><td colspan="3" data-weather>Checking the weather records…</td></tr>' : '') +
+      (shot.length ? '<tr><th>Weather:</th><td colspan="3" data-weather></td></tr>' : '') +
       '<tr><th>Inspected By:</th><td colspan="3">' + esc(surveyor ? surveyor.full_name : '') + '</td></tr>' +
       '<tr><th>Client:</th><td colspan="3">' + esc(job.client_name || '') + '</td></tr>' +
       '<tr><th>Survey Type:</th><td colspan="3">' + esc(job.survey_type || '') + '</td></tr>' +
@@ -114,11 +103,12 @@
       '<tr><th>Date of Report:</th><td colspan="3">' + esc(U.fmtDateLong(reportDate)) + '</td></tr>' +
       '<tr><th>Report By:</th><td colspan="3">' + esc(reportBy ? reportBy.full_name : '') + '</td></tr>' +
       '<tr><th>Report Sign-off:</th><td colspan="3">' + esc(approver ? approver.full_name : '') + '</td></tr></table>' +
+      (shot.length ? '<p class="rp-tnote" data-weather-note hidden>Weather conditions are taken from Open-Meteo historical weather records for the site.</p>' : '') +
       '<div class="rp-caps">Additional notes:</div><p>' + esc(intro) + '</p>' + (cmpNote ? '<p>' + esc(cmpNote) + '</p>' : '') +
         (job.additional_notes ? '<p>' + esc(job.additional_notes) + '</p>' : '') + (sumHere ? sumBlock : ''),
       { toc: ['1.3'] });
-    // long additional notes leave no room, so the defect summary goes on the next page instead
-    if (!sumHere) add(sumBlock.replace('rp-caps"', 'rp-caps" style="margin-top:0"'));
+    // long additional notes leave no room, so the comparison goes on the next page instead
+    if (sumBlock && !sumHere) add(sumBlock.replace('rp-caps"', 'rp-caps" style="margin-top:0"'));
 
     // 1.3.1 Site Plan: an aerial picture with the site outlined (from the site box in New project or Details); only once the site is on the map
     const hasSite = job.latitude != null && job.longitude != null;
@@ -129,11 +119,10 @@
     if (hasSite) {
       const where = [job.address, job.suburb, [job.state, job.postcode].filter(Boolean).join(' ')].filter(Boolean).join(', ');
       add('<h2 class="rp-h">1.3.1 Site Plan</h2>' +
-        '<div class="rp-site"><img data-site-plan alt="Aerial view of the site"><span>Loading the aerial image…</span></div>' +
-        '<p class="rp-center rp-fig">Figure ' + (++figures) + ' – Aerial view of ' + esc(where || 'the site') + (outlined ? ', with the site boundary outlined' : ', with the site marked') +
-          (sitePins.length ? ' and the photo locations numbered' : '') + '</p>',
-        { toc: ['1.3.1'], after: '<div class="rp-note">* ' + (outlined ? 'The site boundary is indicative only. It was marked on aerial imagery and is not a survey.' : 'The pin marks the site address and is indicative only.') +
-          (sitePins.length ? ' Photo numbers are placed from the camera’s GPS and are approximate.' : '') + '</div>' });
+        '<div class="rp-site"><img data-site-plan alt="Aerial view of the site"><span></span></div>' +
+        '<p class="rp-center rp-fig">Figure ' + (++figures) + ' – Aerial view of ' + esc(where || 'the site') + '</p>',
+        { toc: ['1.3.1'], after: '<div class="rp-note">* ' + (outlined ? 'The site boundary shown in red is indicative only and is not a survey.' : 'The red marker shows the approximate location of the site and is indicative only.') +
+          (sitePins.length ? ' Numbered markers show the approximate location of each photograph.' : '') + '</div>' });
     }
 
 
@@ -169,21 +158,24 @@
     pages.push('<section class="rp">' + BAND + BRAND + '<div class="rp-divider"><div class="big">CONDITION ASSESSMENT DOCUMENTATION</div><p class="rp-center">' + esc(B.documentation_intro) + '</p></div>' + foot(docStart) + draftMark + '</section>');
     toc.doc = docStart;
 
-    const crack = (mm) => (mm ? '<span class="crk">Crack width ' + esc(String(mm)) + ' mm</span>' : '');
+    // extra caption lines, in plain text like the rest of the caption
+    const extra = (p) => (p.classification ? '<div class="ex">Classification: ' + esc(p.classification) + '</div>' : '') +
+      (p.crack_mm ? '<div class="ex">Crack width: ' + esc(String(p.crack_mm)) + ' mm</div>' : '');
     const photoBox = (p, n) => {
       const loc = S.get('locations', p.location_id);
       return '<div class="rp-photo"><div class="img"><img data-photo-src="' + p.id + '" data-variant="report" alt=""></div><div class="cap">' +
         '<div class="hd"><span class="ph">Photo ' + n + '</span><span class="loc">' + esc(loc ? loc.name : 'No location') + '</span>' +
-          (pairs && p.change ? '<span class="chg c-' + esc(p.change) + '">' + esc(BF.changeLabel(p.change)) + '</span>' : '') + '</div>' +
-        '<div class="cm">' + esc(p.comment || '—') + '</div>' + (p.classification ? '<span class="cls">' + esc(p.classification) + '</span>' : '') + crack(p.crack_mm) +
-        '<div class="meta">' + U.fmtDateTime(p.taken_at) + (p.latitude != null ? ' · ' + p.latitude.toFixed(5) + ', ' + p.longitude.toFixed(5) : '') + '</div></div></div>';
+          // post-construction: how it compares with the photo beside it (No change / New damage / Worse), as plain text at the end of the line
+          (pairs && p.change ? '<span class="chg">' + esc(BF.changeLabel(p.change)) + '</span>' : '') + '</div>' +
+        '<div class="cm">' + esc(p.comment || '—') + '</div>' + extra(p) +
+        '<div class="meta">' + U.fmtDateTime(p.taken_at) + '</div></div></div>';
     };
     const beforeBox = (p) => {
       const b = BF.get(job, p.pre_id);
-      if (!b) return '<div class="rp-photo rp-before"><div class="img rp-nopre"><span>No pre-construction photo of this view</span></div><div class="cap"><div class="hd"><span class="ph pre">Before</span></div></div></div>';
+      if (!b) return '<div class="rp-photo rp-before"><div class="img rp-nopre"><span>No corresponding pre-construction photograph</span></div><div class="cap"><div class="hd"><span class="ph pre">Pre-construction</span></div></div></div>';
       return '<div class="rp-photo rp-before"><div class="img"><img data-before-src="' + esc(b.id) + '" data-job="' + job.id + '" alt=""></div><div class="cap">' +
-        '<div class="hd"><span class="ph pre">Before</span><span class="loc">Photo ' + b.n + ', ' + esc(job.pre.job_number) + '</span></div>' +
-        '<div class="cm">' + esc(b.comment || '—') + '</div>' + (b.classification ? '<span class="cls">' + esc(b.classification) + '</span>' : '') + crack(b.crack_mm) +
+        '<div class="hd"><span class="ph pre">Pre-construction</span><span class="loc">Photo ' + b.n + ', Job No: ' + esc(job.pre.job_number) + '</span></div>' +
+        '<div class="cm">' + esc(b.comment || '—') + '</div>' + extra(b) +
         '<div class="meta">' + U.fmtDateTime(b.taken_at) + '</div></div></div>';
     };
     // linked post-construction survey: before | now, in rows (2 photos a page = 1 pair, 4 = 2 pairs, 6 = 3 pairs); otherwise the usual grid
@@ -211,21 +203,25 @@
     // Fill in what isn't known until the pages are on a page: photos, the aerial site plan, the weather, the floor plans.
     // root is wherever the pages were put (the preview screen, or off screen while a PDF is made).
     const load = async (root) => {
+      let missing = false; // the aerial image or the weather couldn't be had
       const siteImg = root.querySelector('img[data-site-plan]');
       const site = siteImg ? L.siteMap.image(job, 626, 560, sitePins).catch(() => null).then((src) => new Promise((done) => {
         const box = siteImg.parentElement;
-        if (!src) { box.querySelector('span').textContent = 'The aerial image needs an internet connection. Open the report again once you’re back online.'; done(); return; }
+        if (!src) { box.querySelector('span').textContent = 'Aerial image not available.'; missing = true; done(); return; }
         siteImg.onload = siteImg.onerror = () => { box.classList.add('loaded'); done(); };
         siteImg.src = src;
       })) : null;
       const wxCell = root.querySelector('[data-weather]');
       const wx = wxCell ? (wxPos ? L.weather.atSite(wxPos[0], wxPos[1], shot[0], shot[shot.length - 1]).catch(() => null) : Promise.resolve(null)).then((w) => {
-        wxCell.textContent = w ? w.text + ' Source: Open-Meteo weather records.'
-          : navigator.onLine === false ? 'Needs an internet connection. Open the report again once you’re back online.' : 'No weather record for this site and date.';
+        // no record (or offline): the row is left out of the report rather than printing a message in it
+        const note = root.querySelector('[data-weather-note]');
+        if (w) { wxCell.textContent = w.text; if (note) note.hidden = false; }
+        else { wxCell.closest('tr').remove(); if (note) note.remove(); missing = true; }
       }) : null;
       await UI.hydrate(root);
       await site;
       await wx;
+      if (missing && navigator.onLine === false) UI.toast('The aerial image and weather need an internet connection');
       for (const img of root.querySelectorAll('img[data-plan]')) { const f = S.get('floor_plans', img.getAttribute('data-plan')); const u = await S.fileUrl('floor-plans', f.image_path); if (u) img.src = u; }
     };
     return { job, pages, photos, perPage, signedOff, load };
