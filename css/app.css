@@ -628,6 +628,7 @@ button.list-item:last-child { border-bottom: 0; }
 .chip-group .label-caps { margin: 0 2px 7px; }
 .chip-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 2px 7px; }
 .chip-group .chip-head .label-caps { margin: 0; }
+.composer .chip-group .label-caps { color: var(--blue); } /* the comment chips' sub-headings: Standard, Recent, Condition, On, Where, Size */
 .chip-more { display: none; border: 0; background: none; color: var(--blue); font-size: 13.5px; font-weight: 500; cursor: pointer; padding: 2px 4px; }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .chips.scroll { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 4px; scrollbar-width: none; margin: 0 -16px; padding-left: 16px; padding-right: 16px; }
