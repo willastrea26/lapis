@@ -1360,8 +1360,9 @@ button.bar-act { background: none; font-family: inherit; cursor: pointer; } /* O
 /* photo pages */
 .rp-photos { display: grid; gap: 16px 20px; }
 .rp-photos.n2 { grid-template-columns: 1fr; gap: 26px; }
-/* 4 a page: each row takes half the page, so the photos sit in the same place on every page and fill it evenly */
-.rp-photos.n4 { grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; height: 100%; align-items: start; }
+/* 4 a page: the four sit together in the middle of the page (the spare space split above and below). A fixed offset rather than
+   centring each page, so they start at the same height on every page, the last one too; with long captions they still fit. */
+.rp-photos.n4 { grid-template-columns: 1fr 1fr; gap: 20px; padding-top: 96px; align-items: start; }
 .rp-photos.n6 { grid-template-columns: 1fr 1fr; gap: 10px 20px; }
 .rp-photo { break-inside: avoid; }
 .rp-photo .img { background: #EEF1F5; aspect-ratio: 4 / 3; overflow: hidden; border-radius: 2px; }
