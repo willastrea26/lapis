@@ -620,6 +620,8 @@ button.list-item:last-child { border-bottom: 0; }
 .tool .ic { width: 20px; height: 20px; color: var(--blue); }
 .tool.mic { flex: 1 1 160px; justify-content: center; touch-action: none; -webkit-touch-callout: none; } /* held, not scrolled: see ui.js */
 .tool.mic > * { pointer-events: none; }
+.tool.mic { background: var(--blue); border-color: var(--blue); color: #fff; } /* solid Lapis blue, so it stands out from the other tools; red while listening */
+.tool.mic .ic { color: #fff; }
 .tool.mic.listening { background: var(--red); border-color: var(--red); color: #fff; }
 .tool.mic.listening .ic { color: #fff; }
 .tool.mic span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 240px; }
@@ -886,6 +888,8 @@ button.bar-act { background: none; font-family: inherit; cursor: pointer; } /* O
   .btn-ghost:hover { background: var(--blue-50); }
   a.list-item:hover, button.list-item:hover { background: var(--bg); }
   .tool:hover { background: var(--blue-50); }
+  .tool.mic:hover { background: var(--blue-dark); border-color: var(--blue-dark); }
+  .tool.mic.listening:hover { background: var(--red); border-color: var(--red); }
   .chip:hover, .chip.std:hover { border-color: var(--blue); }
   .person:hover { border-color: var(--blue); }
   .cam-top .icon-btn:hover { background: rgba(255,255,255,.12); }
