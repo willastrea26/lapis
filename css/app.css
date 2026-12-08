@@ -618,7 +618,8 @@ button.list-item:last-child { border-bottom: 0; }
 .tool { display: inline-flex; align-items: center; gap: 7px; height: 44px; padding: 0 14px; border-radius: 12px; border: 1.5px solid var(--line); background: #fff; font-size: 15px; font-weight: 500; cursor: pointer;
   user-select: none; -webkit-user-select: none; touch-action: manipulation; color: var(--navy); }
 .tool .ic { width: 20px; height: 20px; color: var(--blue); }
-.tool.mic { flex: 1 1 160px; justify-content: center; }
+.tool.mic { flex: 1 1 160px; justify-content: center; touch-action: none; -webkit-touch-callout: none; } /* held, not scrolled: see ui.js */
+.tool.mic > * { pointer-events: none; }
 .tool.mic.listening { background: var(--red); border-color: var(--red); color: #fff; }
 .tool.mic.listening .ic { color: #fff; }
 .tool.mic span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 240px; }

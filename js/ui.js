@@ -439,35 +439,62 @@
       });
 
       // hold-to-talk voice (browser speech recognition where available)
+      // On the iPad two things used to cut it off after a second or so:
+      //  - a held finger drifts a little, and if the page could scroll the iPad took that as a scroll and cancelled the press.
+      //    The button now doesn't scroll the page (touch-action: none, css/app.css) and keeps hold of the finger (pointer capture)
+      //    even if it slides off the button; only lifting the finger stops it.
+      //  - the iPad's speech recognition stops by itself after a pause. While the button is still held it starts again,
+      //    keeping what was already heard.
       const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-      let rec = null, finalText = '';
+      let rec = null, finalText = '', interimText = '', holding = false, blocked = false, quickEnds = 0;
       const label = micBtn ? micBtn.querySelector('span') : null;
       const resetMic = () => { if (micBtn) { micBtn.classList.remove('listening'); label.textContent = 'Hold to talk'; } rec = null; };
+      const finishMic = () => {
+        const t = finalText.trim(); resetMic();
+        if (t) { photo.voice_transcript = t; setText(UI.tidy(t), 'voice'); UI.toast('Tidied into report wording (demo)'); }
+      };
+      const listen = () => {
+        const r = rec = new SR(); r.lang = 'en-AU'; r.interimResults = true; r.continuous = true;
+        const began = Date.now();
+        r.onresult = (ev) => {
+          if (r !== rec) return;
+          let interim = '';
+          for (let i = ev.resultIndex; i < ev.results.length; i++) {
+            const x = ev.results[i];
+            if (x.isFinal) finalText += x[0].transcript + ' '; else interim += x[0].transcript;
+          }
+          interimText = interim;
+          label.textContent = (finalText + interim).trim() || 'Listening…';
+        };
+        r.onerror = (ev) => {
+          if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed' || ev.error === 'audio-capture') {
+            blocked = true;
+            UI.toast('The microphone or voice is turned off on this device. Allow the microphone for Lapis, and check Dictation is on in Settings.');
+          } else if (ev.error !== 'aborted' && ev.error !== 'no-speech') UI.toast('Voice problem: ' + ev.error);
+        };
+        r.onend = () => {
+          if (r !== rec) return;
+          if (interimText) { finalText += interimText + ' '; interimText = ''; } // words still being worked out when it stopped
+          quickEnds = Date.now() - began < 1000 ? quickEnds + 1 : 0;
+          // still held: it stopped by itself, so listen again (unless it's blocked, or keeps stopping straight away)
+          if (holding && !blocked && quickEnds < 4) { try { listen(); return; } catch (e) { /* finish below */ } }
+          finishMic();
+        };
+        r.start();
+      };
       const startMic = (e) => {
+        if (e.pointerType === 'mouse' && e.button !== 0) return;
         e.preventDefault();
         if (!SR) { UI.toast("Voice isn't available in this browser. Use your keyboard's mic button instead."); ta.focus(); return; }
         if (rec) return;
-        finalText = '';
-        rec = new SR(); rec.lang = 'en-AU'; rec.interimResults = true; rec.continuous = true;
-        rec.onresult = (ev) => {
-          let interim = '';
-          for (let i = ev.resultIndex; i < ev.results.length; i++) {
-            const r = ev.results[i];
-            if (r.isFinal) finalText += r[0].transcript + ' '; else interim += r[0].transcript;
-          }
-          label.textContent = (finalText + interim).trim() || 'Listening…';
-        };
-        rec.onerror = (ev) => { if (ev.error !== 'aborted' && ev.error !== 'no-speech') UI.toast('Voice problem: ' + ev.error); };
-        rec.onend = () => {
-          const t = finalText.trim(); resetMic();
-          if (t) { photo.voice_transcript = t; setText(UI.tidy(t), 'voice'); UI.toast('Tidied into report wording (demo)'); }
-        };
-        try { rec.start(); micBtn.classList.add('listening'); label.textContent = 'Listening…'; } catch (err) { resetMic(); UI.toast('Could not start the microphone'); }
+        holding = true; blocked = false; quickEnds = 0; finalText = ''; interimText = '';
+        try { micBtn.setPointerCapture(e.pointerId); } catch (err) { /* works without it */ }
+        try { listen(); micBtn.classList.add('listening'); label.textContent = 'Listening…'; } catch (err) { holding = false; resetMic(); UI.toast('Could not start the microphone'); }
       };
-      const stopMic = () => { if (rec) { try { rec.stop(); } catch (e) { /* ignore */ } } };
+      const stopMic = () => { holding = false; if (rec) { try { rec.stop(); } catch (e) { /* ignore */ } } };
       if (micBtn) {
         micBtn.addEventListener('pointerdown', startMic);
-        ['pointerup', 'pointerleave', 'pointercancel'].forEach((ev) => micBtn.addEventListener(ev, stopMic));
+        ['pointerup', 'pointercancel', 'lostpointercapture'].forEach((ev) => micBtn.addEventListener(ev, stopMic));
         micBtn.addEventListener('contextmenu', (e) => e.preventDefault());
       }
 
