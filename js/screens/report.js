@@ -14,13 +14,13 @@
     const org = S.org();
     const tpl = S.template(job);
     const B = Object.assign({}, L.demo.BLOCKS, (tpl && tpl.blocks) || {});
-    const approver = S.profile(job.approver_id), reportBy = S.profile(job.report_by_id), surveyor = S.profile(job.surveyor_id);
+    // the sign-off (Approved by, Position, Signed, the name under SIGNED, Report Sign-off) is always left blank, to be signed by hand or in the PDF
+    const reportBy = S.profile(job.report_by_id), surveyor = S.profile(job.surveyor_id);
     const perPage = (job.report_settings && job.report_settings.per_page) || 4;
     const photos = S.reportOrder(jobId).filter((p) => p.include_in_report !== false);
     const plans = S.all('floor_plans').filter((f) => f.job_id === jobId).sort(U.byOrder);
     const signedOff = job.status === 'approved' || job.status === 'issued';
     const reportDate = job.report_date || U.todayISO();
-    const sigUrl = signedOff && approver && approver.signature_path ? await S.fileUrl('signatures', approver.signature_path) : null;
     const kind = job.report_kind === 'post_construction' ? 'Post-Construction' : 'Pre-Construction';
     const esc = U.esc;
     const paras = (arr) => (arr || []).map((t) => '<p>' + esc(t) + '</p>').join('');
@@ -47,10 +47,10 @@
         '<div><span>Client</span>' + esc(job.client_name || '—') + '</div><div><span>Date</span>' + esc(U.fmtDateNum(reportDate)) + '</div></div>' + draftMark + '</section>');
 
     add('<h2 class="rp-h">1.1 Document Control</h2>' +
-      '<table class="rp-table sp"><tr><th>Approved by:</th><td>' + esc(approver ? approver.full_name : '') + '</td></tr>' +
-      '<tr><th>Position:</th><td>' + esc(approver ? approver.position + (approver.registration_no ? ' (' + approver.registration_no + ')' : '') : '') + '</td></tr>' +
-      '<tr><th>Signed:</th><td>' + (sigUrl ? '<img class="rp-sig" src="' + sigUrl + '" alt="Signature">' : '') + '</td></tr>' +
-      '<tr><th>Date:</th><td>' + (signedOff ? U.fmtDateNum(reportDate) : '') + '</td></tr>' +
+      '<table class="rp-table sp"><tr><th>Approved by:</th><td></td></tr>' +
+      '<tr><th>Position:</th><td></td></tr>' +
+      '<tr><th>Signed:</th><td></td></tr>' +
+      '<tr><th>Date:</th><td></td></tr>' +
       '<tr><th>Job No:</th><td>' + esc(job.job_number) + '</td></tr></table>' +
       '<div class="rp-caps">Qualification</div>' + paras(B.qualification) +
       '<div class="rp-center" style="margin-top:60px;line-height:2.2;font-size:12.5px">' + esc(org.name) + '<br>ABN ' + esc(org.abn || '') + '<br>' + esc(org.address || '') + '</div>',
@@ -59,9 +59,8 @@
     add('<h2 class="rp-h">1.1.1 Disclaimer</h2><p>' + esc(B.disclaimer_intro) + '</p>' +
       '<ul style="font-weight:500">' + B.disclaimer_points.map((t) => '<li>' + esc(t) + '</li>').join('') + '</ul>' + paras(B.disclaimer_body) +
       '<h2 class="rp-h sp" style="margin-top:56px">1.1.2 Authenticity</h2><p>' + esc(B.authenticity) + '</p>' +
-      '<div class="row" style="margin-top:26px;gap:16px;font-weight:500"><span>SIGNED:</span>' + (sigUrl ? '<img class="rp-sig" src="' + sigUrl + '" alt="">' : '<span class="rp-sigline"></span>') +
-      '<span style="margin-left:auto">DATED:</span><span>' + (signedOff ? U.fmtDateNum(reportDate) : '<span class="rp-sigline" style="width:110px"></span>') + '</span></div>' +
-      '<div style="margin-top:22px"><div style="color:#1F68DB;font-weight:500;font-size:13px">' + esc(approver ? approver.full_name : '') + '</div><div style="font-size:10.5px">' + esc(approver ? approver.qualifications || '' : '') + '</div></div>',
+      '<div class="row" style="margin-top:26px;gap:16px;font-weight:500"><span>SIGNED:</span><span class="rp-sigline"></span>' +
+      '<span style="margin-left:auto">DATED:</span><span><span class="rp-sigline" style="width:110px"></span></span></div>',
       { toc: ['1.1.1', '1.1.2'] });
 
     const tocAt = pages.length; add('', { toc: ['1.2'] }); // filled in once page numbers are known
@@ -102,7 +101,7 @@
       '<tr><th>Property Owner:</th><td colspan="3">' + esc(job.property_owner || '') + '</td></tr>' +
       '<tr><th>Date of Report:</th><td colspan="3">' + esc(U.fmtDateLong(reportDate)) + '</td></tr>' +
       '<tr><th>Report By:</th><td colspan="3">' + esc(reportBy ? reportBy.full_name : '') + '</td></tr>' +
-      '<tr><th>Report Sign-off:</th><td colspan="3">' + esc(approver ? approver.full_name : '') + '</td></tr></table>' +
+      '<tr><th>Report Sign-off:</th><td colspan="3"></td></tr></table>' +
       (shot.length ? '<p class="rp-tnote" data-weather-note hidden>Weather conditions are taken from Open-Meteo historical weather records for the site.</p>' : '') +
       '<div class="rp-caps">Additional notes:</div><p>' + esc(intro) + '</p>' + (cmpNote ? '<p>' + esc(cmpNote) + '</p>' : '') +
         (job.additional_notes ? '<p>' + esc(job.additional_notes) + '</p>' : '') + (sumHere ? sumBlock : ''),
