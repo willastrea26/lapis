@@ -1,10 +1,11 @@
-/* Lapis: settings, profile and signature, team and roles, comment library, definitions, and this device */
+/* Lapis: settings, profile and signature, report sign-off, team and roles, comment library, definitions, and this device */
 (function (L) {
   'use strict';
   const U = L.U, UI = L.UI;
 
   L.screens.settings = function (section) {
     if (section === 'profile') return profile();
+    if (section === 'signoff') return signoff();
     if (section === 'team') return team();
     if (section === 'library') return library();
     if (section === 'definitions') return definitions();
@@ -13,13 +14,15 @@
 
   function home() {
     const S = L.store;
-    const me = S.me();
+    const me = S.me(), org = S.org() || {};
     L.view.innerHTML = UI.topbar({ title: 'Settings', back: '#/jobs' }) +
       '<main class="page narrow">' +
         '<div class="card"><div class="profile-head">' + UI.avatar(me, 54) + '<div class="grow"><div class="h-micro">' + U.esc(me.full_name) + '</div>' +
           '<div class="small muted">' + U.esc(me.email) + '</div><div style="margin-top:4px">' + UI.roleBadge(S.role()) + '</div></div></div></div>' +
         '<div class="list" style="margin-top:14px">' +
-          '<a class="list-item" href="#/settings/profile">' + UI.icon.user + '<span class="grow"><span class="title">Profile and signature</span><div class="meta">What prints on reports you sign</div></span>' + UI.icon.chevron + '</a>' +
+          '<a class="list-item" href="#/settings/profile">' + UI.icon.user + '<span class="grow"><span class="title">Profile and signature</span><div class="meta">Your name, position and contact details</div></span>' + UI.icon.chevron + '</a>' +
+          '<a class="list-item" href="#/settings/signoff">' + UI.icon.pen + '<span class="grow"><span class="title">Report sign-off</span><div class="meta">' +
+            ((org.signoff_name || '').trim() ? U.esc(org.signoff_name.trim()) + ' approves the reports' : 'Who approves the reports, for 1.1 Document Control') + '</div></span>' + UI.icon.chevron + '</a>' +
           '<a class="list-item" href="#/settings/team">' + UI.icon.users + '<span class="grow"><span class="title">Team and roles</span><div class="meta">' + U.plural(S.team().length, 'person', 'people') + '</div></span>' + UI.icon.chevron + '</a>' +
           '<a class="list-item" href="#/settings/library">' + UI.icon.sliders + '<span class="grow"><span class="title">Comment library</span><div class="meta">Chips and standard comments the team shares</div></span>' + UI.icon.chevron + '</a>' +
           '<a class="list-item" href="#/settings/definitions">' + UI.icon.doc + '<span class="grow"><span class="title">Report definitions</span><div class="meta">Definitions and AS 4349 terms from the 2026 template</div></span>' + UI.icon.chevron + '</a>' +
@@ -46,7 +49,7 @@
     L.view.innerHTML = UI.topbar({ title: 'Profile and signature', back: '#/settings', path: [['Settings', '#/settings']] }) +
       '<main class="page narrow"><form id="pf">' +
         '<label class="field"><span>Full name</span><input name="full_name" value="' + U.esc(me.full_name) + '"></label>' +
-        '<label class="field"><span>Position (prints on document control)</span><input name="position" value="' + U.esc(me.position || '') + '" placeholder="e.g. Registered Land Surveyor"></label>' +
+        '<label class="field"><span>Position</span><input name="position" value="' + U.esc(me.position || '') + '" placeholder="e.g. Registered Land Surveyor"></label>' +
         '<div class="two"><label class="field"><span>Registration no.</span><input name="registration_no" value="' + U.esc(me.registration_no || '') + '"></label>' +
         '<label class="field"><span>Phone</span><input name="phone" value="' + U.esc(me.phone || '') + '"></label></div>' +
         '<label class="field"><span>Qualifications (prints under your signature)</span><input name="qualifications" value="' + U.esc(me.qualifications || '') + '" placeholder="e.g. BSurv, MISNSW"></label>' +
@@ -55,7 +58,7 @@
       '<div class="card"><div class="sig-current small muted">No signature yet.</div>' +
         '<canvas class="sig-pad" width="1000" height="340" style="margin-top:10px"></canvas>' +
         '<div class="row" style="margin-top:10px"><button class="btn btn-ghost btn-sm" data-clear>Clear</button><span class="spacer"></span><button class="btn btn-primary btn-sm" data-savesig>' + UI.icon.pen + 'Save signature</button></div>' +
-        '<p class="small muted" style="margin:10px 0 0">Sign with your finger or mouse. Your signature prints on document control and authenticity on the reports you finish.</p></div>' +
+        '<p class="small muted" style="margin:10px 0 0">Sign with your finger or mouse. The signature on reports is the approver’s, set in <a href="#/settings/signoff">Report sign-off</a>.</p></div>' +
       '</main>';
 
     const form = U.$('#pf'); let t = null;
@@ -86,6 +89,95 @@
       ctx.clearRect(0, 0, c.width, c.height); drew = false;
       showCurrent(); UI.toast('Signature saved');
     };
+  }
+
+  // Report sign-off: who approves the reports, their position and signature. Every report prints them in 1.1 Document Control
+  // and 1.1.2 Authenticity with the report's date (js/screens/report.js). Kept on this device only: the signature isn't part of the
+  // app (the app is on a public website) or of the job zip. Admins change it; empty, reports are left to sign by hand.
+  function signoff() {
+    const S = L.store;
+    const org = S.org();
+    const can = S.can('admin');
+    const ro = can ? '' : ' readonly';
+    L.view.innerHTML = UI.topbar({ title: 'Report sign-off', back: '#/settings', path: [['Settings', '#/settings']] }) +
+      '<main class="page narrow">' +
+        (can ? '' : '<div class="notice" style="margin-bottom:12px">' + UI.icon.info + '<div>Only admins can change the report sign-off.</div></div>') +
+        '<form id="so">' +
+          '<label class="field"><span>Approved by</span><input name="signoff_name" value="' + U.esc(org.signoff_name || '') + '" placeholder="Full name"' + ro + '></label>' +
+          '<label class="field"><span>Position</span><input name="signoff_position" value="' + U.esc(org.signoff_position || '') + '" placeholder="e.g. Director"' + ro + '></label>' +
+        '</form>' +
+        '<div class="label-caps form-section">Signature</div>' +
+        '<div class="card"><div class="sig-current small muted">No signature yet.</div>' +
+          (can ? '<div class="row" style="margin-top:12px"><label class="btn btn-primary btn-sm">' + UI.icon.upload + 'Upload signature<input type="file" accept="image/*" data-sigfile hidden></label>' +
+            '<span class="spacer"></span><button type="button" class="btn btn-ghost btn-sm" data-sigdel hidden>' + UI.icon.trash + 'Remove</button></div>' : '') +
+          '<p class="small muted" style="margin:10px 0 0">A scan or photo of the signature on white paper is fine: the paper is taken out so only the ink prints. It’s kept on this device only.</p></div>' +
+        '<p class="small muted" style="margin-top:14px">Every report prints these in 1.1 Document Control and 1.1.2 Authenticity, dated with the report’s date. Leave them empty to sign reports by hand.</p>' +
+      '</main>';
+
+    const form = U.$('#so'); let t = null;
+    if (can) form.addEventListener('input', () => { clearTimeout(t); t = setTimeout(async () => { Object.assign(org, Object.fromEntries(new FormData(form).entries())); await S.save('organisations', org); UI.toast('Saved'); }, 600); });
+
+    const cur = U.$('.sig-current'), del = U.$('[data-sigdel]'), file = U.$('[data-sigfile]');
+    const show = async () => {
+      const u = org.signoff_signature_path ? await S.fileUrl('signatures', org.signoff_signature_path) : null;
+      cur.innerHTML = u ? 'Current signature:<br><img class="sig-preview" src="' + u + '" alt="Signature">' : 'No signature yet.';
+      if (del) del.hidden = !u;
+    };
+    show();
+    if (file) file.onchange = async () => {
+      const f = file.files && file.files[0];
+      file.value = '';
+      if (!f) return;
+      let blob;
+      try { blob = await inkOnly(f); } catch (e) { UI.toast(e.message === 'no ink' ? 'No signature found in that picture' : 'That file couldn’t be opened as a picture'); return; }
+      const path = org.id + '/signoff.png';
+      await S.putFile('signatures', path, blob);
+      org.signoff_signature_path = path;
+      await S.save('organisations', org);
+      await show();
+      UI.toast('Signature saved');
+    };
+    if (del) del.onclick = async () => {
+      if (!(await UI.confirm('Remove the signature?', 'Reports will have a blank line to sign by hand.', 'Remove', true))) return;
+      await S.delFile('signatures', org.signoff_signature_path);
+      org.signoff_signature_path = null;
+      await S.save('organisations', org);
+      show();
+    };
+  }
+
+  // A signature picture made ready to print: no bigger than it needs to be, the paper made see-through (a scan or photo of a signature
+  // on white paper shows only the ink), and trimmed to the ink with a little room. A picture that's already see-through is only trimmed.
+  async function inkOnly(file) {
+    const img = await L.images.loadImage(file);
+    const k = Math.min(1, 1200 / img.naturalWidth, 600 / img.naturalHeight);
+    const w = Math.max(1, Math.round(img.naturalWidth * k)), h = Math.max(1, Math.round(img.naturalHeight * k));
+    const c = document.createElement('canvas');
+    c.width = w; c.height = h;
+    const ctx = c.getContext('2d');
+    ctx.drawImage(img, 0, 0, w, h);
+    const d = ctx.getImageData(0, 0, w, h), px = d.data, n = w * h;
+    let clear = 0;
+    for (let i = 3; i < px.length; i += 4) if (px[i] < 200) clear++;
+    if (clear < n * 0.05) {
+      // the paper: the middle brightness (most of the picture is paper); a little darker than it still counts as paper (shadows, grain),
+      // and it fades into ink from there, so the edges of the strokes stay smooth
+      const lum = new Uint8ClampedArray(n), hist = new Uint32Array(256);
+      for (let i = 0, j = 0; j < n; i += 4, j++) { lum[j] = (px[i] * 299 + px[i + 1] * 587 + px[i + 2] * 114) / 1000; hist[lum[j]]++; }
+      let paper = 0;
+      for (let v = 0, seen = 0; v < 256; v++) { seen += hist[v]; if (seen >= n / 2) { paper = v; break; } }
+      for (let j = 0, i = 3; j < n; j++, i += 4) px[i] = Math.round(255 * Math.max(0, Math.min(1, (paper - 40 - lum[j]) / 80)));
+    }
+    let x0 = w, y0 = h, x1 = -1, y1 = -1;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (px[(y * w + x) * 4 + 3] > 40) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    if (x1 < 0) throw new Error('no ink');
+    ctx.putImageData(d, 0, 0);
+    const pad = 6;
+    x0 = Math.max(0, x0 - pad); y0 = Math.max(0, y0 - pad); x1 = Math.min(w - 1, x1 + pad); y1 = Math.min(h - 1, y1 + pad);
+    const out = document.createElement('canvas');
+    out.width = x1 - x0 + 1; out.height = y1 - y0 + 1;
+    out.getContext('2d').drawImage(c, x0, y0, out.width, out.height, 0, 0, out.width, out.height);
+    return L.images.canvasToBlob(out, 'image/png');
   }
 
   function team() {

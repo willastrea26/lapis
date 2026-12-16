@@ -28,7 +28,9 @@
     const B = Object.assign({}, L.demo.BLOCKS, (tpl && tpl.blocks) || {});
     // templates set up before the report showed dates only still say the photos carry an exact time stamp: they get the new wording
     B.photographs = (B.photographs || []).map((t) => t.replace('include an exact time stamp detailing time of inspection', 'show the date of inspection'));
-    // the sign-off (Approved by, Position, Signed, the name under SIGNED, Report Sign-off) is always left blank, to be signed by hand or in the PDF
+    // the sign-off (Settings › Report sign-off): who approves the reports, their position and signature, dated with the report's date,
+    // in 1.1 Document Control and 1.1.2 Authenticity. Not set up: left blank, to be signed by hand. Report Sign-off (1.3) is left blank.
+    const so = { name: (org.signoff_name || '').trim(), position: (org.signoff_position || '').trim(), sig: org.signoff_signature_path || null };
     const reportBy = S.profile(job.report_by_id), surveyor = S.profile(job.surveyor_id);
     // how it's set out (Make report's options, js/report-options.js)
     const RS = L.reportOptions.settings(job);
@@ -72,11 +74,13 @@
       '<div class="cv-foot"><div class="wide"><span>Site</span>' + esc(coverAddr || '—') + '</div><div><span>Job No:</span>' + esc(job.job_number || '') + '</div>' +
         '<div><span>Client</span>' + esc(job.client_name || '—') + '</div><div><span>Date</span>' + esc(U.fmtDateNum(reportDate)) + '</div></div>' + draftMark + '</section>');
 
+    const soDate = so.name || so.sig ? U.fmtDateNum(reportDate) : '';
+    const soSig = so.sig ? '<img class="rp-sig" data-signoff alt="">' : '';
     add('<h2 class="rp-h">1.1 Document Control</h2>' +
-      '<table class="rp-table sp"><tr><th>Approved by:</th><td></td></tr>' +
-      '<tr><th>Position:</th><td></td></tr>' +
-      '<tr><th>Signed:</th><td></td></tr>' +
-      '<tr><th>Date:</th><td></td></tr>' +
+      '<table class="rp-table sp"><tr><th>Approved by:</th><td>' + esc(so.name) + '</td></tr>' +
+      '<tr><th>Position:</th><td>' + esc(so.position) + '</td></tr>' +
+      '<tr><th>Signed:</th><td>' + soSig + '</td></tr>' +
+      '<tr><th>Date:</th><td>' + esc(soDate) + '</td></tr>' +
       '<tr><th>Job No:</th><td>' + esc(job.job_number) + '</td></tr></table>' +
       '<div class="rp-caps">Qualification</div>' + paras(B.qualification) +
       '<div class="rp-center" style="margin-top:60px;line-height:2.2;font-size:12.5px">' + esc(org.name) + '<br>ABN ' + esc(org.abn || '') + '<br>' + esc(org.address || '') + '</div>',
@@ -85,8 +89,8 @@
     add('<h2 class="rp-h">1.1.1 Disclaimer</h2><p>' + esc(B.disclaimer_intro) + '</p>' +
       '<ul style="font-weight:500">' + B.disclaimer_points.map((t) => '<li>' + esc(t) + '</li>').join('') + '</ul>' + paras(B.disclaimer_body) +
       '<h2 class="rp-h sp" style="margin-top:56px">1.1.2 Authenticity</h2><p>' + esc(B.authenticity) + '</p>' +
-      '<div class="row" style="margin-top:26px;gap:16px;font-weight:500"><span>SIGNED:</span><span class="rp-sigline"></span>' +
-      '<span style="margin-left:auto">DATED:</span><span><span class="rp-sigline" style="width:110px"></span></span></div>',
+      '<div class="row" style="margin-top:26px;gap:16px;font-weight:500"><span>SIGNED:</span><span class="rp-sigline">' + soSig + '</span>' +
+      '<span style="margin-left:auto">DATED:</span><span><span class="rp-sigline" style="width:110px">' + esc(soDate) + '</span></span></div>',
       { toc: ['1.1.1', '1.1.2'] });
 
     const tocAt = pages.length; add('', { toc: ['1.2'] }); // filled in once page numbers are known
@@ -401,7 +405,15 @@
         }
       };
       const maps = Promise.all([mapper(), mapper(), mapper()]);
+      // the approver's signature (Settings › Report sign-off), kept on this device; gone from it, the line is left to sign by hand
+      const sigImgs = [...root.querySelectorAll('img[data-signoff]')];
+      const sig = sigImgs.length ? S.fileUrl('signatures', so.sig).then((u) => Promise.all(sigImgs.map((img) => new Promise((done) => {
+        if (!u) { img.remove(); done(); return; }
+        img.onload = img.onerror = () => done();
+        img.src = u;
+      })))) : null;
       await UI.hydrate(root);
+      await sig;
       await site;
       await wx;
       await maps;
