@@ -31,6 +31,7 @@
     sliders: ic(p('M4 7h9M17 7h3M4 17h3M11 17h9') + '<circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>'),
     trash: ic(p('M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13')),
     edit: ic(p('M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4')),
+    tag: ic(p('M3.5 12.2V4.5a1 1 0 0 1 1-1h7.7l8.3 8.3a1.4 1.4 0 0 1 0 2l-6.3 6.3a1.4 1.4 0 0 1-2 0z') + '<circle cx="8" cy="8" r="1.6"/>'),
     copy: ic(p('M9 9h11v11H9zM5 15H4V4h11v1')),
     print: ic(p('M7 9V3h10v6M7 18H4v-7h16v7h-3M7 14h10v7H7z')),
     archive: ic(p('M3 4h18v4H3zM5 8v12h14V8M10 12h4')),
@@ -189,7 +190,7 @@
   UI.sheet = (o) => {
     const back = document.createElement('div');
     back.className = 'sheet-backdrop';
-    back.innerHTML = '<div class="sheet" role="dialog" aria-modal="true"><div class="sheet-grab"></div>' +
+    back.innerHTML = '<div class="sheet' + (o.cls ? ' ' + o.cls : '') + '" role="dialog" aria-modal="true"><div class="sheet-grab"></div>' +
       '<div class="sheet-head"><div class="h-small">' + U.esc(o.title || '') + '</div><button class="icon-btn" data-close aria-label="Close">' + UI.icon.close + '</button></div>' +
       '<div class="sheet-body">' + (o.body || '') + '</div></div>';
     document.body.appendChild(back);
@@ -321,9 +322,11 @@
     return U.sentence(s);
   };
 
-  // Shared comment composer used by the photo, review and camera screens.
+  // Shared comment composer used by the photo, review and camera screens, and for many photos at once on the computer.
+  // o.bulk: one comment for several photos (no Suggest or Same as last, no recent comments: the sheet lists the project's defects)
   UI.composer = {
-    html(photo) {
+    html(photo, o) {
+      o = o || {};
       const S = L.store;
       const loc = S.get('locations', photo.location_id);
       const locName = U.lowerFirst(loc ? loc.name : 'area');
@@ -342,19 +345,20 @@
         '<textarea class="comment-input" rows="3" placeholder="' + (editable ? 'Tap chips below, hold the mic, or type' : 'No comment') + '"' + ro + '>' + U.esc(photo.comment || '') + '</textarea>' +
         (editable ? '<div class="tools">' +
           '<button type="button" class="tool mic" data-act="mic">' + UI.icon.mic + '<span>Hold to talk</span></button>' +
-          '<button type="button" class="tool" data-act="ai">' + UI.icon.sparkle + '<span>Suggest</span></button>' +
-          '<button type="button" class="tool" data-act="same">' + UI.icon.copy + '<span>Same as last</span></button>' +
+          (o.bulk ? '' : '<button type="button" class="tool" data-act="ai">' + UI.icon.sparkle + '<span>Suggest</span></button>' +
+          '<button type="button" class="tool" data-act="same">' + UI.icon.copy + '<span>Same as last</span></button>') +
           '<button type="button" class="tool tool-quiet" data-act="clear" aria-label="Clear comment">' + UI.icon.close + '</button>' +
           '</div><div class="ai-card" hidden></div>' +
           '<div class="chip-group"><div class="label-caps">Standard</div><div class="chips">' +
           S.phrases('standard').map((ph) => '<button type="button" class="chip std" data-kind="standard" data-text="' + U.esc(ph.text.replace('{location}', locName)) + '">' + U.esc(ph.text.replace('{location}', locName)) + '</button>').join('') + '</div></div>' +
-          (recent.length ? '<div class="chip-group cap"><div class="chip-head"><span class="label-caps">Recent in this project</span><button type="button" class="chip-more" data-more>Show all</button></div><div class="chips scroll">' +
+          (recent.length && !o.bulk ? '<div class="chip-group cap"><div class="chip-head"><span class="label-caps">Recent in this project</span><button type="button" class="chip-more" data-more>Show all</button></div><div class="chips scroll">' +
             recent.map((t) => '<button type="button" class="chip std" data-kind="recent" data-text="' + U.esc(t) + '">' + U.esc(t) + '</button>').join('') + '</div></div>' : '') +
           chipRow('condition', 'Condition', true) + chipRow('element', 'On', true) + chipRow('detail', 'Where', true) + chipRow('size', 'Size', true) : '') +
         '</div>';
     },
 
     // returns { flush, destroy }
+    // opts.draft: photo is a stand-in that is never saved (one comment for several photos; the sheet saves them)
     bind(root, photo, opts) {
       opts = opts || {};
       const S = L.store;
@@ -365,7 +369,7 @@
       let parts = { condition: strip(photo.comment), element: '', detail: '', size: '' };
       let timer = null;
 
-      const persist = async () => { timer = null; await S.save('photos', photo); if (opts.onSaved) opts.onSaved(photo); };
+      const persist = async () => { timer = null; if (!opts.draft) await S.save('photos', photo); if (opts.onSaved) opts.onSaved(photo); };
       const save = (source) => {
         photo.comment = ta.value.trim();
         photo.comment_source = photo.comment ? source : null;

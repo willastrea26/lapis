@@ -28,7 +28,7 @@
   // photo file names: the report's own photo numbers, then the location
   SEND.photoFiles = (job) => {
     const order = S().reportOrder(job.id);
-    const inRep = order.filter((p) => p.include_in_report !== false), out = order.filter((p) => p.include_in_report === false);
+    const inRep = L.items.reportPhotos(job), out = order.filter((p) => p.include_in_report === false); // numbered as the report numbers them
     const w = Math.max(3, String(inRep.length).length);
     const loc = (p) => { const l = S().get('locations', p.location_id); return SEND.safeName(l ? l.name : 'No location'); };
     const seen = {};

@@ -475,7 +475,8 @@
   };
 
   // pins (optional): [{ n, lat, lng }] numbered markers, such as where each photo was taken
-  L.siteMap.image = async (job, w, h, pins) => {
+  // o.mini: a small map (beside an item in the report): no north arrow or scale bar
+  L.siteMap.image = async (job, w, h, pins, o) => {
     if (job.latitude == null || job.longitude == null) return null;
     const R = 2, W = w * R, H = h * R;
     const outline = Array.isArray(job.site_boundary) && job.site_boundary.length >= 3 ? job.site_boundary : null;
@@ -530,7 +531,7 @@
         if (hit) hit.ns.push(p.n); else groups.push({ x: q[0], y: q[1], ns: [p.n] });
       });
       const label = (ns) => {
-        ns = ns.slice().sort((a, b) => a - b);
+        ns = [...new Set(ns)].sort((a, b) => a - b); // item numbers repeat (several photos of one item): each once
         const out = [];
         for (let i = 0; i < ns.length; i++) {
           let j = i; while (j + 1 < ns.length && ns[j + 1] === ns[j] + 1) j++;
@@ -553,24 +554,26 @@
       g.fillStyle = '#fff'; g.fillRect(x, y, bw, bh);
       g.strokeStyle = INK; g.lineWidth = R; g.strokeRect(x + R / 2, y + R / 2, bw - R, bh - R);
     };
-    // north arrow, top right (the pictures are always north-up): an arrowhead, half black and half white, under an N
-    const nw = 34 * R, nh = 48 * R, nx = W - 14 * R - nw, ny = 14 * R, ncx = nx + nw / 2;
-    box(nx, ny, nw, nh);
-    g.font = '600 ' + 11 * R + 'px ' + font; g.textAlign = 'center'; g.fillStyle = INK;
-    g.fillText('N', ncx, ny + 15 * R);
-    const tipY = ny + 20 * R, baseY = ny + 41 * R, notchY = ny + 35 * R, hw = 7 * R;
-    g.beginPath(); g.moveTo(ncx, tipY); g.lineTo(ncx - hw, baseY); g.lineTo(ncx, notchY); g.closePath(); g.fill();
-    g.beginPath(); g.moveTo(ncx, tipY); g.lineTo(ncx + hw, baseY); g.lineTo(ncx, notchY); g.lineTo(ncx - hw, baseY); g.closePath();
-    g.lineJoin = 'miter'; g.lineWidth = R; g.strokeStyle = INK; g.stroke();
-    // scale bar, bottom left: a round length about 100 to 140 px long on the page, in four alternating black and white parts
-    const mPerPx = (Math.cos(job.latitude * rad) * 40075016.7 / (256 * 2 ** z)) / s * R;
-    const len = [5, 10, 20, 25, 50, 100, 200, 250, 500, 1000].filter((m) => m / mPerPx <= 140).pop() || 5;
-    const bw = len / mPerPx * R, sh = 32 * R, sx = 14 * R, sy = H - 14 * R - sh, b0 = sx + 18 * R, barY = sy + 19 * R, barH = 5 * R;
-    box(sx, sy, bw + 36 * R, sh);
-    for (let i = 0; i < 4; i++) { g.fillStyle = i % 2 ? '#fff' : INK; g.fillRect(b0 + bw * i / 4, barY, bw / 4, barH); }
-    g.strokeStyle = INK; g.lineWidth = R; g.strokeRect(b0, barY, bw, barH);
-    g.font = '500 ' + 9.5 * R + 'px ' + font; g.fillStyle = INK; g.textAlign = 'center';
-    g.fillText('0', b0, sy + 14 * R); g.fillText(String(len / 2), b0 + bw / 2, sy + 14 * R); g.fillText(len + ' m', b0 + bw, sy + 14 * R);
+    if (!(o && o.mini)) {
+      // north arrow, top right (the pictures are always north-up): an arrowhead, half black and half white, under an N
+      const nw = 34 * R, nh = 48 * R, nx = W - 14 * R - nw, ny = 14 * R, ncx = nx + nw / 2;
+      box(nx, ny, nw, nh);
+      g.font = '600 ' + 11 * R + 'px ' + font; g.textAlign = 'center'; g.fillStyle = INK;
+      g.fillText('N', ncx, ny + 15 * R);
+      const tipY = ny + 20 * R, baseY = ny + 41 * R, notchY = ny + 35 * R, hw = 7 * R;
+      g.beginPath(); g.moveTo(ncx, tipY); g.lineTo(ncx - hw, baseY); g.lineTo(ncx, notchY); g.closePath(); g.fill();
+      g.beginPath(); g.moveTo(ncx, tipY); g.lineTo(ncx + hw, baseY); g.lineTo(ncx, notchY); g.lineTo(ncx - hw, baseY); g.closePath();
+      g.lineJoin = 'miter'; g.lineWidth = R; g.strokeStyle = INK; g.stroke();
+      // scale bar, bottom left: a round length about 100 to 140 px long on the page, in four alternating black and white parts
+      const mPerPx = (Math.cos(job.latitude * rad) * 40075016.7 / (256 * 2 ** z)) / s * R;
+      const len = [5, 10, 20, 25, 50, 100, 200, 250, 500, 1000].filter((m) => m / mPerPx <= 140).pop() || 5;
+      const bw = len / mPerPx * R, sh = 32 * R, sx = 14 * R, sy = H - 14 * R - sh, b0 = sx + 18 * R, barY = sy + 19 * R, barH = 5 * R;
+      box(sx, sy, bw + 36 * R, sh);
+      for (let i = 0; i < 4; i++) { g.fillStyle = i % 2 ? '#fff' : INK; g.fillRect(b0 + bw * i / 4, barY, bw / 4, barH); }
+      g.strokeStyle = INK; g.lineWidth = R; g.strokeRect(b0, barY, bw, barH);
+      g.font = '500 ' + 9.5 * R + 'px ' + font; g.fillStyle = INK; g.textAlign = 'center';
+      g.fillText('0', b0, sy + 14 * R); g.fillText(String(len / 2), b0 + bw / 2, sy + 14 * R); g.fillText(len + ' m', b0 + bw, sy + 14 * R);
+    }
     // imagery credit, bottom right
     g.font = 8.5 * R + 'px ' + font; g.textAlign = 'right';
     const credit = LAYERS.satellite.attr, cw = g.measureText(credit).width + 12 * R;

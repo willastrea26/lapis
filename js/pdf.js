@@ -19,6 +19,27 @@
   }));
   P.ready = () => Promise.all(P.LIBS.map(script));
 
+  // The page drawer stretches a picture to fill its box (it doesn't do object-fit: cover), so a photo whose shape isn't its
+  // box's (square or portrait boxes, a portrait photo in a landscape box) would come out squashed. Each one is cut to its box first.
+  const cropToBoxes = async (stage) => {
+    for (const img of stage.querySelectorAll('img')) {
+      if (!img.naturalWidth || getComputedStyle(img).objectFit !== 'cover') continue;
+      const w = img.clientWidth, h = img.clientHeight;
+      if (!w || !h) continue;
+      const s = Math.max(w / img.naturalWidth, h / img.naturalHeight);
+      const sw = w / s, sh = h / s;
+      const c = document.createElement('canvas');
+      c.width = Math.round(w * 2); c.height = Math.round(h * 2);
+      c.getContext('2d').drawImage(img, (img.naturalWidth - sw) / 2, (img.naturalHeight - sh) / 2, sw, sh, 0, 0, c.width, c.height);
+      let url = null;
+      try { url = c.toDataURL('image/jpeg', 0.9); } catch (e) { /* a picture the canvas can't read back: left as it is */ }
+      c.width = c.height = 0;
+      if (!url) continue;
+      await new Promise((done) => { img.onload = img.onerror = done; img.src = url; });
+      img.style.objectFit = 'fill';
+    }
+  };
+
   // Make the job's report as a PDF. onPage(n, of) reports progress. Resolves to a Blob.
   P.make = async (jobId, onPage) => {
     await P.ready();
@@ -32,6 +53,7 @@
       await r.load(stage);
       if (document.fonts && document.fonts.ready) await document.fonts.ready;
       await Promise.all([...stage.querySelectorAll('img')].map((img) => img.complete ? null : new Promise((done) => { img.onload = img.onerror = done; })));
+      await cropToBoxes(stage);
       const pdf = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4', compress: true });
       pdf.setProperties({ title: r.job.job_number + ' Dilapidation Report', author: 'Astrea', creator: 'Lapis' });
       const pages = stage.querySelectorAll('section.rp');

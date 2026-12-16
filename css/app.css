@@ -1621,3 +1621,140 @@ button.share-opt.main { background: var(--blue-50); }
 .pdf-stage .rp-photo .cap .cm, .pdf-stage .rp-photo .cap .loc { padding-bottom: 4px; }
 .pdf-stage .rp-photo .cap .hd { margin-bottom: 0; }
 .pdf-stage .rp-photo .cap .ph { line-height: 10px; padding: 0 7px 8px; }
+
+/* ===================== defect items: one comment for many photos, the report by defect item, Make report's options ===================== */
+/* report options (Make report, the Report tab, the preview) */
+@media (min-width: 768px) { .sheet.sheet-wide { max-width: 760px; } }
+.ro-row { display: grid; grid-template-columns: 1fr; gap: 7px; padding: 11px 0; border-top: 1px solid var(--line); }
+.ro-row:first-child { border-top: 0; padding-top: 2px; }
+.ro-label { font-size: 13.5px; font-weight: 500; color: var(--navy); }
+.ro-seg { flex-wrap: wrap; overflow: visible; gap: 6px; padding-bottom: 0; }
+.ro-seg button { height: 34px; padding: 0 13px; font-size: 13.5px; }
+.ro-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip.ro-tog { height: 34px; padding: 0 13px; font-size: 13.5px; }
+.chip.ro-tog:not(.on) { background: #fff; border-color: var(--line); color: var(--muted); }
+.ro-help { margin: -4px 2px 8px; font-size: 13px; line-height: 1.45; color: var(--muted); }
+.ro-sum { margin-top: 12px; padding: 12px 14px; border-radius: 12px; background: var(--bg); font-size: 13.5px; line-height: 1.45; color: var(--navy); }
+.ro-sum b { font-weight: 500; }
+.ro-sum .warn { display: block; margin-top: 4px; color: var(--amber-ink); }
+.ro-actions { margin-top: 14px; justify-content: flex-end; gap: 8px; }
+@media (min-width: 700px) {
+  .ro-row { grid-template-columns: 150px 1fr; align-items: center; gap: 14px; }
+  .ro-help { margin-left: 166px; }
+}
+.ro-line { display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 14px; border: 1.5px solid var(--line); border-radius: 12px; font-size: 14px; color: var(--navy); }
+
+/* photos tab: picking photos, and the photos by defect */
+.photos-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 12px; }
+.photos-tools .view-seg { margin-bottom: 0; flex: 0 1 auto; min-width: 0; }
+.photos-tools .btn { margin-top: 0; margin-left: auto; flex: none; }
+.picking .thumb .timg::after, .picking .gal-item::after { content: ''; position: absolute; top: 7px; left: 7px; width: 22px; height: 22px; border-radius: 50%; border: 2px solid #fff; background: rgba(0,26,51,.28); box-shadow: 0 1px 4px rgba(0,26,51,.3); box-sizing: border-box; }
+.picking .thumb.picked .timg::after, .picking .gal-item.picked::after { background: var(--blue) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 13px no-repeat; }
+.thumb.picked .timg, .gal-item.picked { outline: 3px solid var(--blue); outline-offset: -3px; }
+.picking .thumb:not(.picked) .timg img, .picking .gal-item:not(.picked) img { opacity: .82; }
+.sel-bar[hidden] { display: none !important; }
+.sel-bar { gap: 8px; }
+.sel-bar .btn[disabled] { opacity: .45; pointer-events: none; }
+.grp-sel { display: none !important; margin-left: 4px; }
+.picking .grp-sel, .def-acts .grp-sel { display: inline-flex !important; }
+.loc-group h3 .grp-sel, .gal-day h3 .grp-sel { min-height: 30px; padding: 0 10px; font-size: 13px; }
+.def-intro { margin: 0 2px 4px; line-height: 1.45; }
+.def-group { margin-top: 14px; padding: 14px; border: 1.5px solid var(--line); border-radius: 16px; background: #fff; }
+.def-group.loose { border-style: dashed; border-color: #F0C878; background: #FFFBF1; }
+.def-head { display: flex; align-items: flex-start; gap: 10px; margin-bottom: 11px; }
+.def-text { flex: 1; min-width: 0; }
+.def-title { font-size: 15.5px; font-weight: 500; color: var(--navy); line-height: 1.35; }
+.def-group.loose .def-title { color: var(--amber-ink); }
+.def-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: 5px; font-size: 13px; color: var(--muted); }
+.def-loc { display: inline-flex; align-items: center; gap: 4px; }
+.def-loc .ic { width: 15px; height: 15px; color: var(--blue); flex: none; }
+.def-tags { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.tagp { padding: 1px 8px; border-radius: 6px; background: var(--blue-50); color: var(--blue-dark); font-size: 12px; font-weight: 500; }
+.def-head .cnt { flex: none; min-width: 24px; margin-top: 1px; padding: 2px 8px; border-radius: 999px; background: var(--bg); color: var(--muted); font-size: 12.5px; text-align: center; }
+.def-acts { display: flex; align-items: center; gap: 2px; flex: none; margin-top: -4px; }
+.def-acts .icon-btn { width: 36px; height: 36px; }
+.def-acts .icon-btn .ic { width: 19px; height: 19px; }
+.def-acts .btn { min-height: 32px; padding: 0 10px; font-size: 13px; margin-right: 4px; }
+.def-acts .btn .ic, .grp-sel .ic { width: 16px; height: 16px; }
+
+/* one comment for many photos; tags */
+.bulk-strip { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; margin-bottom: 12px; }
+.bulk-strip::-webkit-scrollbar { display: none; }
+.bulk-th { flex: none; width: 64px; height: 48px; border-radius: 7px; overflow: hidden; background: #D7DFEB; }
+.bulk-th img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.bulk-more { flex: none; display: grid; place-items: center; width: 54px; height: 48px; border-radius: 7px; background: var(--bg); color: var(--muted); font-size: 13px; font-weight: 500; }
+.bulk-note { margin: 0 2px 10px; }
+.chip-n { margin-left: 7px; padding: 0 6px; border-radius: 999px; background: var(--bg); color: var(--muted); font-size: 11.5px; line-height: 18px; }
+.bulk-actions { margin-top: 16px; justify-content: flex-end; gap: 8px; }
+.tag-add { margin-top: 12px; gap: 8px; }
+.tag-add .input { flex: 1; }
+.chip.tagc:not(.on) { background: #fff; border-color: var(--line); color: var(--navy); }
+
+/* choose photos, by defect item */
+.pick-group h3.pick-ih { align-items: flex-start; }
+.pick-ino { flex: none; padding: 1px 9px; border-radius: 7px; background: var(--navy); color: #fff; font-size: 12.5px; font-weight: 500; line-height: 21px; white-space: nowrap; }
+.pick-group.out .pick-ino { background: var(--bg); color: var(--muted); }
+.pick-ih .t { display: block; font-size: 15px; font-weight: 500; color: var(--navy); line-height: 1.35; }
+.pick-group.out .pick-ih .t { color: var(--muted); }
+.pick-ih .s { display: flex; align-items: center; gap: 4px; margin-top: 3px; font-size: 12.5px; font-weight: 400; color: var(--muted); }
+.pick-group .pick-ih .s .ic { width: 14px; height: 14px; color: var(--blue); flex: none; }
+.pick-ih .cnt { flex: none; margin-top: 1px; }
+.pick-ih .btn { flex: none; min-height: 30px; padding: 0 10px; font-size: 13px; margin-top: -3px; }
+.pick-group.by-item .pick-grid { grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: 8px; }
+
+/* report: photo by photo, each photo as big as the page allows and close together (sizes are worked out per page in report.js) */
+.rp-photos.g2 { grid-template-columns: 1fr; }
+.rp-photos.g4, .rp-photos.g6, .rp-photos.g8 { grid-template-columns: 1fr 1fr; column-gap: 8px; align-items: start; }
+.rp-photos.g2 .rp-photo { display: flex; gap: 16px; }
+.rp-photos.g2 .rp-photo .img { flex: none; }
+.rp-photos.g2 .rp-photo .cap { margin-top: 0; font-size: 12px; flex: 1; min-width: 0; }
+.rp-photos.g6 .rp-photo .cap, .rp-photos.g8 .rp-photo .cap { margin-top: 5px; }
+.rp-photos.g8 .rp-photo .cap .hd { margin-bottom: 1px; }
+.rp-photo .cap .tm { margin-left: auto; flex: none; color: #6B7587; font-size: 9.5px; white-space: nowrap; }
+.rp-photo .cap .chg + .tm { margin-left: 8px; }
+
+/* report: by defect item. The item's heading (a bar like the report's tables, then its comment, location, tags, date and a
+   small map), then its photos edge to edge with the photo number and the date and time across the top of each */
+.rp-ibar { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 4px 10px; background: #F3F6FA; border-top: 2px solid #1D2741; line-height: 1.6; }
+.rp-ibar .no { font-size: 12px; font-weight: 500; color: #10284A; letter-spacing: .01em; }
+.rp-ibar .ct { font-size: 10.5px; color: #5B6F8B; }
+.rp-ibar.cont .no { font-weight: 400; color: #33415A; }
+.rp-ibody { display: flex; gap: 16px; align-items: flex-start; padding: 9px 2px 0; }
+.rp-itext { flex: 1; min-width: 0; }
+.rp-idef { font-size: 14px; line-height: 1.4; font-weight: 500; color: #10284A; letter-spacing: -0.01em; }
+.rp-imeta { margin-top: 5px; font-size: 11px; line-height: 1.65; }
+.rp-imeta > div { display: flex; gap: 8px; }
+.rp-imeta .k { flex: none; width: 58px; color: #5B6F8B; }
+.rp-imeta .v { flex: 1; min-width: 0; }
+.rp-imeta .tg { display: inline-block; margin: 1px 4px 1px 0; padding: 0 7px; border-radius: 3px; background: #EAF1FC; color: #1F68DB; font-size: 10px; line-height: 17px; font-weight: 500; }
+.rp-imap { flex: none; position: relative; border: 1px solid #D5DDE8; background: #EEF1F5; overflow: hidden; display: grid; place-items: center; color: #8D99AB; font-size: 9.5px; }
+.rp-imap img { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.rp-imap:not(.loaded) img { visibility: hidden; }
+.rp-imap span { visibility: hidden; }
+.rp-imap.failed span { visibility: visible; }
+.rp-grid { display: grid; }
+.rp-cell { position: relative; overflow: hidden; background: #EEF1F5; }
+.rp-cell img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.rp-cell .st { position: absolute; left: 0; right: 0; top: 0; display: flex; align-items: center; gap: 7px; height: 19px; padding-right: 7px; background: rgba(29,39,65,.74); color: #fff; font-size: 9.5px; line-height: 19px; white-space: nowrap; overflow: hidden; }
+.rp-cell .st > span:first-child { padding-left: 7px; }
+.rp-cell .st b { flex: none; align-self: stretch; padding: 0 7px; background: #1F68DB; font-weight: 500; font-size: 10px; }
+.rp-cell .st b.pre { background: #6B7A92; }
+.rp-cell .st i { margin-left: auto; font-style: normal; font-weight: 500; }
+.rp-cell.none { display: grid; place-items: center; text-align: center; padding: 18px; color: #8A95A8; font-size: 10.5px; border: 1px solid #D5DDE8; background: #F7F9FC; }
+/* the schedule of items */
+.rp-sched { table-layout: fixed; font-size: 10.5px; }
+.rp-table.rp-sched th { width: auto; padding: 7px 8px; }
+.rp-table.rp-sched td { padding: 5px 8px; line-height: 1.45; vertical-align: top; }
+.rp-table.std.rp-sched td:first-child { width: auto; }
+.rp-sched .c { text-align: center; }
+body.picking-photos .fab { display: none; }
+/* the PDF maker draws text a few pixels lower than the browser (see .pdf-stage above): the photo stamps and tags make room */
+.pdf-stage .rp-cell .st { align-items: flex-start; line-height: 11px; }
+.pdf-stage .rp-imeta .tg { line-height: 9px; padding-bottom: 8px; }
+/* on a computer the view buttons and Select stay on one line; the commented bar and buttons move under them when the window is narrow */
+@media (min-width: 700px) {
+  .photos-head { flex-wrap: wrap; row-gap: 10px; }
+  .photos-head .photos-tools { flex: none; flex-wrap: nowrap; margin: 0; }
+  .photos-head .photos-tools .btn { margin-left: 0; }
+  .photos-head .review-cta { min-width: 150px; }
+}

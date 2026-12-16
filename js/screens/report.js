@@ -16,8 +16,20 @@
     const B = Object.assign({}, L.demo.BLOCKS, (tpl && tpl.blocks) || {});
     // the sign-off (Approved by, Position, Signed, the name under SIGNED, Report Sign-off) is always left blank, to be signed by hand or in the PDF
     const reportBy = S.profile(job.report_by_id), surveyor = S.profile(job.surveyor_id);
-    const perPage = (job.report_settings && job.report_settings.per_page) || 4;
-    const photos = S.reportOrder(jobId).filter((p) => p.include_in_report !== false);
+    // how it's set out (Make report's options, js/report-options.js)
+    const RS = L.reportOptions.settings(job);
+    const byItem = RS.layout === 'items';
+    const perPage = RS.per_page;
+    const included = S.reportOrder(jobId).filter((p) => p.include_in_report !== false);
+    // by defect item: photos with the same comment together (js/items.js), numbered in that order; otherwise in report order
+    const items = byItem ? L.items.group(jobId, included, { by: RS.group, order: RS.order, mergeLoose: true }) : null;
+    const photos = byItem ? [].concat(...items.map((it) => it.photos)) : included;
+    const numOf = new Map(photos.map((p, i) => [p.id, i + 1]));
+    const itemOf = new Map();
+    if (byItem) items.forEach((it, i) => it.photos.forEach((p) => itemOf.set(p.id, i + 1)));
+    // the numbers on the site plan and floor plans: item numbers, or photo numbers
+    const itemPins = byItem && RS.pins === 'items';
+    const pinNo = (p) => (itemPins ? itemOf.get(p.id) : numOf.get(p.id));
     const plans = S.all('floor_plans').filter((f) => f.job_id === jobId).sort(U.byOrder);
     const signedOff = job.status === 'approved' || job.status === 'issued';
     const reportDate = job.report_date || U.todayISO();
@@ -77,12 +89,13 @@
 
     const intro = 'This report has been prepared on behalf of the client for works relating to ' + (job.works_description || 'the proposed works') + '.';
     // post-construction, linked to the pre-construction survey: each photo beside the matching before photo, and a count of how they compare
-    const BF = L.before, pairs = BF.linked(job);
-    const preOn = pairs && job.pre.inspection_date ? ' undertaken on ' + U.fmtDateLong(job.pre.inspection_date) : '';
-    const cmpNote = pairs ? 'This post-construction survey should be read in conjunction with the pre-construction dilapidation survey' + preOn + ' (Job No: ' + job.pre.job_number + '). ' +
-      'Where available, each photograph is presented alongside the corresponding pre-construction photograph, with any change in condition noted.' : '';
-    const cmp = pairs ? BF.counts(photos) : null;
-    const cmpBlock = pairs ? '<div class="rp-caps">Comparison with pre-construction survey:</div>' +
+    // (linked: there is a pre-construction survey to compare with; pairs: its photos print beside the new ones, an option)
+    const BF = L.before, linked = BF.linked(job), pairs = linked && RS.before;
+    const preOn = linked && job.pre.inspection_date ? ' undertaken on ' + U.fmtDateLong(job.pre.inspection_date) : '';
+    const cmpNote = linked ? 'This post-construction survey should be read in conjunction with the pre-construction dilapidation survey' + preOn + ' (Job No: ' + job.pre.job_number + ').' +
+      (pairs ? ' Where available, each photograph is presented alongside the corresponding pre-construction photograph, with any change in condition noted.' : '') : '';
+    const cmp = linked ? BF.counts(photos) : null;
+    const cmpBlock = linked ? '<div class="rp-caps">Comparison with pre-construction survey:</div>' +
       '<table class="rp-table std rp-count rp-cmp"><tr><th>No change</th><th>New damage</th><th>Worse</th><th>Not compared</th><th class="tot">Total</th></tr><tr>' +
       ['none', 'new', 'worse', 'open'].map((k) => '<td>' + cmp[k] + '</td>').join('') + '<td class="tot">' + photos.length + '</td></tr></table>' : '';
     const sumBlock = cmpBlock; // (the defect summary that was here is gone: it isn't in Astrea's template)
@@ -114,14 +127,14 @@
     const outlined = hasSite && Array.isArray(job.site_boundary) && job.site_boundary.length >= 3;
     let figures = 0;
     // photo numbers on the aerial: each photo taken near the site, at the position its camera recorded
-    const sitePins = hasSite ? photos.map((p, i) => ({ n: i + 1, lat: p.latitude, lng: p.longitude })).filter((p) => L.siteMap.near(job, p.lat, p.lng)) : [];
-    if (hasSite) {
+    const sitePins = hasSite ? photos.map((p) => ({ n: pinNo(p), lat: p.latitude, lng: p.longitude })).filter((p) => L.siteMap.near(job, p.lat, p.lng)) : [];
+    if (hasSite && RS.site_plan) {
       const where = [job.address, job.suburb, [job.state, job.postcode].filter(Boolean).join(' ')].filter(Boolean).join(', ');
       add('<h2 class="rp-h">1.3.1 Site Plan</h2>' +
         '<div class="rp-site"><img data-site-plan alt="Aerial view of the site"><span></span></div>' +
         '<p class="rp-center rp-fig">Figure ' + (++figures) + ' – Aerial view of ' + esc(where || 'the site') + '</p>',
         { toc: ['1.3.1'], after: '<div class="rp-note">* ' + (outlined ? 'The site boundary shown in red is indicative only and is not a survey.' : 'The red marker shows the approximate location of the site and is indicative only.') +
-          (sitePins.length ? ' Numbered markers show the approximate location of each photograph.' : '') + '</div>' });
+          (sitePins.length ? (itemPins ? ' Numbered markers show the approximate location of the photographs of each item.' : ' Numbered markers show the approximate location of each photograph.') : '') + '</div>' });
     }
 
 
@@ -135,23 +148,40 @@
       '<p>' + esc(B.access_not_intro) + '</p>' + bullets(B.access_not) + '<p>' + esc(B.access_outro) + '</p>',
       { toc: ['1.4.3'] });
 
-    const defs = S.all('definitions').sort(U.byOrder);
-    const defHtml = (list) => '<div class="rp-defs">' + list.map((d) => '<p><b>' + esc(d.term) + '</b> – ' + esc(d.definition) + '</p>').join('') + '</div>';
-    add('<h2 class="rp-h">1.5 Definitions and Classifications</h2><p>' + esc(B.definitions_intro) + '</p>' +
-      '<h2 class="rp-h sp" style="margin-top:22px">1.5.1 General Definitions</h2>' + defHtml(defs.slice(0, 14)), { toc: ['1.5', '1.5.1'] });
-    add(defHtml(defs.slice(14)));
-    add('<h2 class="rp-h">1.5.2 Australian Standards</h2><p>' + esc(B.standards_intro) + '</p>' +
-      '<table class="rp-table std" style="margin-top:18px"><tr><th>Type</th><th>Definition</th></tr>' +
-      S.all('classifications').sort(U.byOrder).map((c) => '<tr><td>' + esc(c.name) + '</td><td>' + esc(c.definition) + '</td></tr>').join('') + '</table>',
-      { toc: ['1.5.2'] });
+    if (RS.definitions) {
+      const defs = S.all('definitions').sort(U.byOrder);
+      const defHtml = (list) => '<div class="rp-defs">' + list.map((d) => '<p><b>' + esc(d.term) + '</b> – ' + esc(d.definition) + '</p>').join('') + '</div>';
+      add('<h2 class="rp-h">1.5 Definitions and Classifications</h2><p>' + esc(B.definitions_intro) + '</p>' +
+        '<h2 class="rp-h sp" style="margin-top:22px">1.5.1 General Definitions</h2>' + defHtml(defs.slice(0, 14)), { toc: ['1.5', '1.5.1'] });
+      add(defHtml(defs.slice(14)));
+      add('<h2 class="rp-h">1.5.2 Australian Standards</h2><p>' + esc(B.standards_intro) + '</p>' +
+        '<table class="rp-table std" style="margin-top:18px"><tr><th>Type</th><th>Definition</th></tr>' +
+        S.all('classifications').sort(U.byOrder).map((c) => '<tr><td>' + esc(c.name) + '</td><td>' + esc(c.definition) + '</td></tr>').join('') + '</table>',
+        { toc: ['1.5.2'] });
+    }
 
-    const planPages = plans.length ? plans : [null];
-    planPages.forEach((pl, i) => add(
-      '<h2 class="rp-h">2.1 Appendix – Floor Plan</h2>' +
-      // the plan with numbered pins; the numbers are the photo numbers in this report
-      '<div class="rp-plan">' + (pl ? L.plans.view(pl, { groups: L.plans.pins(pl, photos), fit: [624, 638] }) : '<span>No floor plan added</span>') + '</div>' +
-      (pl && pl.caption ? '<p class="rp-center" style="margin-top:8px">Figure ' + (figures + i + 1) + ' – ' + esc(pl.caption) + '</p>' : ''),
-      { toc: i === 0 ? ['2.1'] : [], after: '<div class="rp-note">* ' + esc(B.floorplan_note) + '</div>' }));
+    // the pins on a floor plan: photo numbers, or item numbers (each item once on a pin)
+    const planPins = (pl) => {
+      if (!itemPins) return L.plans.pins(pl, photos);
+      const groups = [];
+      photos.forEach((p) => {
+        if (p.plan_id !== pl.id || p.plan_x == null) return;
+        const n = itemOf.get(p.id);
+        const g = groups.find((q) => Math.abs(q.x - p.plan_x) < 0.012 && Math.abs(q.y - p.plan_y) < 0.012);
+        if (g) { g.photos.push(p); if (!g.nums.includes(n)) g.nums.push(n); } else groups.push({ x: p.plan_x, y: p.plan_y, photos: [p], nums: [n] });
+      });
+      groups.forEach((g) => { g.nums.sort((a, b) => a - b); g.label = L.plans.range(g.nums); });
+      return groups;
+    };
+    if (RS.floor_plans) {
+      const planPages = plans.length ? plans : [null];
+      planPages.forEach((pl, i) => add(
+        '<h2 class="rp-h">2.1 Appendix – Floor Plan</h2>' +
+        // the plan with numbered pins: the photo numbers (or item numbers) in this report
+        '<div class="rp-plan">' + (pl ? L.plans.view(pl, { groups: planPins(pl), fit: [624, 638] }) : '<span>No floor plan added</span>') + '</div>' +
+        (pl && pl.caption ? '<p class="rp-center" style="margin-top:8px">Figure ' + (figures + i + 1) + ' – ' + esc(pl.caption) + '</p>' : ''),
+        { toc: i === 0 ? ['2.1'] : [], after: '<div class="rp-note">* ' + esc(B.floorplan_note) + (pl && itemPins ? ' Numbers on the plan are item numbers.' : '') + '</div>' }));
+    }
 
     const docStart = pages.length + 1;
     pages.push('<section class="rp">' + BAND + BRAND + '<div class="rp-divider"><div class="big">CONDITION ASSESSMENT DOCUMENTATION</div><p class="rp-center">' + esc(B.documentation_intro) + '</p></div>' + foot(docStart) + draftMark + '</section>');
@@ -160,14 +190,20 @@
     // extra caption lines, in plain text like the rest of the caption
     const extra = (p) => (p.classification ? '<div class="ex">Classification: ' + esc(p.classification) + '</div>' : '') +
       (p.crack_mm ? '<div class="ex">Crack width: ' + esc(String(p.crack_mm)) + ' mm</div>' : '');
-    const photoBox = (p, n) => {
+    // o (photo by photo): the box sizes worked out for the page; without it the stylesheet's sizes (the before | now pairs)
+    const photoBox = (p, n, o) => {
+      o = o || {};
       const loc = S.get('locations', p.location_id);
-      return '<div class="rp-photo"><div class="img"><img data-photo-src="' + p.id + '" data-variant="report" alt=""></div><div class="cap">' +
-        '<div class="hd"><span class="ph">Photo ' + n + '</span><span class="loc">' + esc(loc ? loc.name : 'No location') + '</span>' +
+      const time = RS.cap_time && p.taken_at ? U.fmtDateTime(p.taken_at) : '';
+      return '<div class="rp-photo"' + (o.h ? ' style="height:' + o.h + 'px"' : '') + '>' +
+        '<div class="img"' + (o.w ? ' style="width:' + o.w + 'px;height:' + o.ih + 'px"' : '') + '><img data-photo-src="' + p.id + '" data-variant="report" alt=""></div><div class="cap">' +
+        '<div class="hd"><span class="ph">Photo ' + n + '</span>' + (RS.cap_location ? '<span class="loc">' + esc(loc ? loc.name : 'No location') + '</span>' : '') +
           // post-construction: how it compares with the photo beside it (No change / New damage / Worse), as plain text at the end of the line
-          (pairs && p.change ? '<span class="chg">' + esc(BF.changeLabel(p.change)) + '</span>' : '') + '</div>' +
-        '<div class="cm">' + esc(p.comment || '—') + '</div>' + extra(p) +
-        '<div class="meta">' + U.fmtDateTime(p.taken_at) + '</div></div></div>';
+          (linked && p.change ? '<span class="chg">' + esc(BF.changeLabel(p.change)) + '</span>' : '') +
+          (o.timeInHead && time ? '<span class="tm">' + esc(time) + '</span>' : '') + '</div>' +
+        (RS.cap_comment ? '<div class="cm"' + (o.clamp ? ' style="-webkit-line-clamp:' + Math.max(1, o.clamp - (RS.cap_extra && !o.noExtra ? (p.classification ? 1 : 0) + (p.crack_mm ? 1 : 0) : 0)) + '"' : '') + '>' + esc(p.comment || '—') + '</div>' : '') +
+        (RS.cap_extra && !o.noExtra ? extra(p) : '') +
+        (!o.timeInHead && time ? '<div class="meta">' + esc(time) + '</div>' : '') + '</div></div>';
     };
     const beforeBox = (p) => {
       const b = BF.get(job, p.pre_id);
@@ -177,24 +213,137 @@
         '<div class="cm">' + esc(b.comment || '—') + '</div>' + extra(b) +
         '<div class="meta">' + U.fmtDateTime(b.taken_at) + '</div></div></div>';
     };
-    // linked post-construction survey: before | now, in rows (2 photos a page = 1 pair, 4 = 2 pairs, 6 = 3 pairs); otherwise the usual grid
-    const step = pairs ? Math.max(1, perPage / 2) : perPage;
-    for (let i = 0; i < photos.length; i += step) {
-      const chunk = photos.slice(i, i + step);
-      add(pairs ? '<div class="rp-pairs n' + step + '">' + chunk.map((p, k) => '<div class="rp-pair">' + beforeBox(p) + photoBox(p, i + k + 1) + '</div>').join('') + '</div>'
-        : '<div class="rp-photos n' + perPage + '">' + chunk.map((p, k) => photoBox(p, i + k + 1)).join('') + '</div>', { tight: true });
+
+    const W = 626, H = 837; // the inside of a photo page (the tight body), in px
+    const ASPECT = { landscape: 4 / 3, square: 1, portrait: 3 / 4 }[RS.shape] || 4 / 3;
+    const MAP_W = 210, MAP_H = 140; // the small map beside an item
+    let itemMaps = []; // by defect item: the pins on each item's map
+    if (!byItem && pairs) {
+      // linked post-construction survey: before | now, in rows (2 photos a page = 1 pair, 4 = 2 pairs, 6 = 3 pairs)
+      const step = Math.max(1, Math.min(perPage, 6) / 2);
+      for (let i = 0; i < photos.length; i += step) {
+        const chunk = photos.slice(i, i + step);
+        add('<div class="rp-pairs n' + step + '">' + chunk.map((p, k) => '<div class="rp-pair">' + beforeBox(p) + photoBox(p, i + k + 1) + '</div>').join('') + '</div>', { tight: true });
+      }
+    } else if (!byItem) {
+      // photo by photo: each photo as big as the page allows, close together, at the shape chosen; 2 a page sit beside their captions
+      const g = {
+        2: { rows: 2, cap: 0, gap: 24, clamp: 12 },
+        4: { rows: 2, cap: 92, gap: 14, clamp: 3 },
+        6: { rows: 3, cap: 62, gap: 12, clamp: 2, head: true, noExtra: true },
+        8: { rows: 4, cap: 44, gap: 10, clamp: 1, head: true, noExtra: true },
+      }[perPage];
+      let w, ih;
+      if (perPage === 2) { w = Math.min(470, ((H - g.gap) / 2) * ASPECT); ih = w / ASPECT; }
+      else { w = (W - 8) / 2; ih = Math.min(w / ASPECT, (H - g.rows * g.cap - (g.rows - 1) * g.gap) / g.rows); }
+      w = Math.floor(w); ih = Math.floor(ih);
+      const h = ih + g.cap;
+      const pad = Math.max(0, Math.floor((H - g.rows * h - (g.rows - 1) * g.gap) / 2)); // the same on every page, the last one too
+      const o = { w, ih, h, clamp: g.clamp, timeInHead: g.head, noExtra: g.noExtra };
+      for (let i = 0; i < photos.length; i += perPage) {
+        add('<div class="rp-photos g' + perPage + '" style="padding-top:' + pad + 'px;row-gap:' + g.gap + 'px">' +
+          photos.slice(i, i + perPage).map((p, k) => photoBox(p, i + k + 1, o)).join('') + '</div>', { tight: true });
+      }
+    } else if (items.length) {
+      // by defect item: the item's heading (its comment, location, tags, date, and a small map of where its photos were taken),
+      // then all of its photos edge to edge, 4 px apart, the date and time on each
+      const G = 4, cols = pairs ? 2 : RS.across;
+      const cw = (W - G * (cols - 1)) / cols;
+      const ch = Math.floor(Math.min(cw / ASPECT, 560));
+      const ITEM_GAP = 26, HEAD_GAP = 8;
+      const short = (arr, k) => (arr.length > k ? arr.slice(0, k).join(', ') + ' and ' + (arr.length - k) + ' more' : arr.join(', '));
+      const defect = (it) => (it.loose ? L.items.GENERAL : it.comment);
+      const range = (it) => L.plans.range(it.photos.map((p) => numOf.get(p.id)));
+      itemMaps = items.map((it) => (hasSite && RS.show_map ? it.photos.map((p) => ({ n: pinNo(p), lat: p.latitude, lng: p.longitude })).filter((q) => L.siteMap.near(job, q.lat, q.lng)) : []));
+      const head = (it, i) => {
+        const days = [...new Set(it.photos.filter((p) => p.taken_at).map((p) => U.fmtDate(p.taken_at)))];
+        const meta = [];
+        if (RS.show_location) meta.push(['Location', esc(short(it.locations, 4))]);
+        if (RS.show_tags && it.tags.length) meta.push(['Tags', it.tags.map((t) => '<span class="tg">' + esc(t) + '</span>').join('')]);
+        if (RS.show_date && days.length) meta.push(['Date', esc(short(days, 3))]);
+        return '<div class="rp-item">' +
+          '<div class="rp-ibar"><span class="no">Item ' + (i + 1) + '</span><span class="ct">' +
+            (RS.show_numbers ? (it.photos.length > 1 ? 'Photos ' : 'Photo ') + range(it) : U.plural(it.photos.length, 'photo')) + '</span></div>' +
+          '<div class="rp-ibody"><div class="rp-itext"><div class="rp-idef">' + esc(defect(it)) + '</div>' +
+            (meta.length ? '<div class="rp-imeta">' + meta.map((m) => '<div><span class="k">' + m[0] + '</span><span class="v">' + m[1] + '</span></div>').join('') + '</div>' : '') + '</div>' +
+            (itemMaps[i].length ? '<div class="rp-imap" style="width:' + MAP_W + 'px;height:' + MAP_H + 'px"><img data-item-map="' + i + '" alt=""><span>Map not available</span></div>' : '') +
+          '</div></div>';
+      };
+      const cont = (i) => '<div class="rp-ibar cont"><span class="no">Item ' + (i + 1) + '</span><span class="ct">continued</span></div>';
+      const stamp = (bits) => (bits ? '<span class="st">' + bits + '</span>' : '');
+      const cell = (p) => '<div class="rp-cell" style="height:' + ch + 'px"><img data-photo-src="' + p.id + '" data-variant="report" alt="">' +
+        stamp((RS.show_numbers ? '<b>' + numOf.get(p.id) + '</b>' : '') + (RS.show_stamp && p.taken_at ? '<span>' + esc(U.fmtDateTime(p.taken_at)) + '</span>' : '') +
+          (linked && p.change ? '<i>' + esc(BF.changeLabel(p.change)) + '</i>' : '')) + '</div>';
+      const beforeCell = (p) => {
+        const b = BF.get(job, p.pre_id);
+        if (!b) return '<div class="rp-cell none" style="height:' + ch + 'px"><span>No corresponding pre-construction photograph</span></div>';
+        return '<div class="rp-cell" style="height:' + ch + 'px"><img data-before-src="' + esc(b.id) + '" data-job="' + job.id + '" alt="">' +
+          stamp('<b class="pre">Before</b><span>Photo ' + b.n + (RS.show_stamp && b.taken_at ? ' · ' + esc(U.fmtDateTime(b.taken_at)) : '') + '</span>') + '</div>';
+      };
+      const rowHtml = (row) => (pairs ? beforeCell(row[0]) + cell(row[0]) : row.map(cell).join(''));
+      const grid = (rows) => '<div class="rp-grid" style="grid-template-columns:repeat(' + cols + ',1fr);gap:' + G + 'px;margin-top:' + HEAD_GAP + 'px">' + rows.map(rowHtml).join('') + '</div>';
+
+      // the schedule of items: one line an item, with the page it starts on (filled in below, once the pages are laid out)
+      if (RS.index) {
+        const showLoc = RS.show_location, showTags = RS.show_tags && items.some((it) => it.tags.length);
+        const colg = '<colgroup><col style="width:44px"><col>' + (showLoc ? '<col style="width:130px">' : '') + (showTags ? '<col style="width:118px">' : '') +
+          '<col style="width:' + (RS.show_numbers ? 70 : 54) + 'px"><col style="width:44px"></colgroup>';
+        const th = '<tr><th class="c">Item</th><th>Defect</th>' + (showLoc ? '<th>Location</th>' : '') + (showTags ? '<th>Tags</th>' : '') + '<th class="c">Photos</th><th class="c">Page</th></tr>';
+        const trs = items.map((it, i) => '<tr><td class="c">' + (i + 1) + '</td><td>' + esc(defect(it)) + '</td>' +
+          (showLoc ? '<td>' + esc(short(it.locations, 3)) + '</td>' : '') + (showTags ? '<td>' + esc(it.tags.join(', ')) + '</td>' : '') +
+          '<td class="c">' + (RS.show_numbers ? range(it) : it.photos.length) + '</td><td class="c">{{PG' + i + '}}</td></tr>');
+        const title = '<h2 class="rp-h">Schedule of Items</h2><p>' + esc('The photographs that follow are grouped into items, one for each defect or condition recorded.' +
+          (itemPins && ((RS.site_plan && sitePins.length) || (RS.floor_plans && plans.length)) ? ' Item numbers match the numbered markers on the site plan and floor plans.' : '')) + '</p>';
+        const tbl = (rows) => '<table class="rp-table std rp-sched">' + colg + th + rows.join('') + '</table>';
+        const m = await measureTable(title, tbl(trs), W);
+        const chunks = [];
+        let rows = [], room = H - m.title - m.head - 4;
+        trs.forEach((tr, i) => {
+          if (rows.length && m.rows[i] > room) { chunks.push(rows); rows = []; room = H - m.head - 4; }
+          rows.push(tr); room -= m.rows[i];
+        });
+        if (rows.length) chunks.push(rows);
+        chunks.forEach((c, k) => add((k ? '' : title) + tbl(c), { tight: true, toc: k ? [] : ['sched'] }));
+      }
+
+      // lay the items out: the headings are measured as they'll print, then rows of photos fill each page; an item too big
+      // for what's left of a page carries on at the top of the next, under "Item n continued"
+      const heads = items.map(head);
+      const hs = await measure(heads.concat(cont(0)), W);
+      const contH = hs.pop();
+      const perRow = pairs ? 1 : cols;
+      const sheets = [], itemSheet = [];
+      let cur = null, y = 0;
+      const newSheet = () => { cur = []; sheets.push(cur); y = 0; };
+      items.forEach((it, i) => {
+        if (!cur || (RS.new_page && cur.length) || (y > 0 && y + ITEM_GAP + hs[i] + HEAD_GAP + ch > H)) newSheet();
+        const top = y > 0 ? ITEM_GAP : 0;
+        cur.push({ html: heads[i], top });
+        itemSheet[i] = sheets.length - 1;
+        y += top + hs[i];
+        let here = [];
+        for (let k = 0; k < it.photos.length; k += perRow) {
+          if (here.length && y + G + ch > H) { cur.push({ html: grid(here) }); newSheet(); cur.push({ html: cont(i) }); y = contH; here = []; }
+          y += (here.length ? G : HEAD_GAP) + ch;
+          here.push(it.photos.slice(k, k + perRow));
+        }
+        if (here.length) cur.push({ html: grid(here) });
+      });
+      const firstNo = pages.length + 1;
+      sheets.forEach((blocks) => add('<div class="rp-items">' + blocks.map((b) => (b.top ? '<div style="height:' + b.top + 'px"></div>' : '') + b.html).join('') + '</div>', { tight: true }));
+      for (let k = 0; k < pages.length; k++) pages[k] = pages[k].replace(/\{\{PG(\d+)\}\}/g, (x, i) => String(firstNo + itemSheet[Number(i)]));
     }
 
     pages.push('<section class="rp">' + BAND + BRAND + '<div class="rp-end">END OF REPORT</div>' +
       '<div class="rp-contact"><span>' + UI.icon.phone + esc(org.phone || '') + '</span><span>' + UI.icon.mail + esc(org.email || '') + '</span><span>' + UI.icon.globe + esc(org.website || '') + '</span></div>' + draftMark + '</section>');
 
-    // table of contents with real page numbers
-    const T = (lvl, label, key) => '<li class="l' + lvl + '"><span>' + esc(label) + '</span><span class="dots"></span><span>' + (toc[key] || '') + '</span></li>';
+    // table of contents with real page numbers; sections left out of the report (Make report's options) are left out here too
+    const T = (lvl, label, key) => (toc[key] ? '<li class="l' + lvl + '"><span>' + esc(label) + '</span><span class="dots"></span><span>' + toc[key] + '</span></li>' : '');
     pages[tocAt] = pages[tocAt].replace('<div class="rp-body"></div>', '<div class="rp-body"><h2 class="rp-h">1.2 Table of Contents</h2><ul class="rp-toc">' +
       T(1, '1.1 Document Control', '1.1') + T(2, '1.1.1 Disclaimer', '1.1.1') + T(2, '1.1.2 Authenticity', '1.1.2') + T(1, '1.2 Table of Contents', '1.2') +
-      T(1, '1.3 Site Particulars', '1.3') + (hasSite ? T(2, '1.3.1 Site Plan', '1.3.1') : '') + T(1, '1.4 Inspection and Report', '1.4') + T(2, '1.4.1 Photographs', '1.4.1') + T(2, '1.4.2 Exclusions', '1.4.2') +
+      T(1, '1.3 Site Particulars', '1.3') + T(2, '1.3.1 Site Plan', '1.3.1') + T(1, '1.4 Inspection and Report', '1.4') + T(2, '1.4.1 Photographs', '1.4.1') + T(2, '1.4.2 Exclusions', '1.4.2') +
       T(2, '1.4.3 Access', '1.4.3') + T(1, '1.5 Definitions and Classifications', '1.5') + T(2, '1.5.1 General Definitions', '1.5.1') +
-      T(2, '1.5.2 Australian Standards', '1.5.2') + T(1, '2.1 Appendix – Floor Plan', '2.1') + T(1, 'CONDITION ASSESSMENT DOCUMENTATION', 'doc') + '</ul></div>');
+      T(2, '1.5.2 Australian Standards', '1.5.2') + T(1, '2.1 Appendix – Floor Plan', '2.1') + T(1, 'CONDITION ASSESSMENT DOCUMENTATION', 'doc') + T(2, 'Schedule of Items', 'sched') + '</ul></div>');
 
     // section numbers in headings ("1.3 Site Particulars") get their own colour
     for (let i = 0; i < pages.length; i++) pages[i] = pages[i].replace(/(<h2 class="rp-h[^"]*"[^>]*>)(\d+(?:\.\d+)*)\s+/g, '$1<span class="no">$2</span>');
@@ -217,13 +366,53 @@
         if (w) { wxCell.textContent = w.text; if (note) note.hidden = false; }
         else { wxCell.closest('tr').remove(); if (note) note.remove(); missing = true; }
       }) : null;
+      // by defect item: the small map beside each item, a few at a time
+      const mapImgs = [...root.querySelectorAll('img[data-item-map]')];
+      let next = 0;
+      const mapper = async () => {
+        while (next < mapImgs.length) {
+          const img = mapImgs[next++], box = img.parentElement;
+          const src = await L.siteMap.image(job, MAP_W, MAP_H, itemMaps[Number(img.getAttribute('data-item-map'))] || [], { mini: true }).catch(() => null);
+          if (!src) { box.classList.add('failed'); missing = true; continue; }
+          await new Promise((done) => { img.onload = img.onerror = () => { box.classList.add('loaded'); done(); }; img.src = src; });
+        }
+      };
+      const maps = Promise.all([mapper(), mapper(), mapper()]);
       await UI.hydrate(root);
       await site;
       await wx;
+      await maps;
       if (missing && navigator.onLine === false) UI.toast('The aerial image and weather need an internet connection');
       for (const img of root.querySelectorAll('img[data-plan]')) { const f = S.get('floor_plans', img.getAttribute('data-plan')); const u = await S.fileUrl('floor-plans', f.image_path); if (u) img.src = u; }
     };
-    return { job, pages, photos, perPage, signedOff, load };
+    return { job, pages, photos, items, settings: RS, perPage, signedOff, load };
+  }
+
+  // Heights of parts of a page as they'll print (the item headings), so the photo pages can be filled.
+  // Laid out off screen in a report page's own styles, at the width of the page's inside.
+  async function measure(htmls, width) {
+    if (document.fonts && document.fonts.ready) await document.fonts.ready;
+    const box = document.createElement('section');
+    box.className = 'rp rp-measure';
+    box.style.cssText = 'position:fixed;left:-30000px;top:0;width:' + width + 'px;height:auto;visibility:hidden;box-shadow:none;overflow:visible';
+    box.innerHTML = htmls.map((h) => '<div style="display:flow-root">' + h + '</div>').join('');
+    document.body.appendChild(box);
+    const out = [...box.children].map((el) => Math.ceil(el.getBoundingClientRect().height));
+    box.remove();
+    return out;
+  }
+  // the schedule of items: the heading above it, its header row and each row
+  async function measureTable(title, table, width) {
+    if (document.fonts && document.fonts.ready) await document.fonts.ready;
+    const box = document.createElement('section');
+    box.className = 'rp rp-measure';
+    box.style.cssText = 'position:fixed;left:-30000px;top:0;width:' + width + 'px;height:auto;visibility:hidden;box-shadow:none;overflow:visible';
+    box.innerHTML = '<div style="display:flow-root">' + title + '</div>' + table;
+    document.body.appendChild(box);
+    const rows = [...box.querySelectorAll('tr')].map((tr) => tr.getBoundingClientRect().height);
+    const out = { title: Math.ceil(box.firstChild.getBoundingClientRect().height), head: Math.ceil(rows[0] || 0) + 2, rows: rows.slice(1).map(Math.ceil) };
+    box.remove();
+    return out;
   }
 
   L.report = { build };
@@ -237,8 +426,9 @@
     const esc = U.esc;
     L.view.innerHTML =
       '<div class="report-bar"><button class="icon-btn" data-back="#/job/' + jobId + (S.canEditJob(job) ? '/report/photos' : '/report') + '" aria-label="Back">' + UI.icon.back + '</button>' +
-        '<div class="grow"><div class="t1">' + esc(job.job_number) + ' report</div><div class="small muted">' + r.pages.length + ' pages · ' + r.photos.length + ' photos' + (r.signedOff ? '' : ' · draft until it’s finished') + '</div></div>' +
-        (S.canEditJob(job) ? '<select class="input" data-pp style="width:auto;min-height:40px" aria-label="Photos per page">' + [2, 4, 6].map((n) => '<option value="' + n + '"' + (n === r.perPage ? ' selected' : '') + '>' + n + ' per page</option>').join('') + '</select>' : '') +
+        '<div class="grow"><div class="t1">' + esc(job.job_number) + ' report</div><div class="small muted">' + r.pages.length + ' pages · ' + U.plural(r.photos.length, 'photo') +
+          (r.items ? ' in ' + U.plural(r.items.length, 'item') : '') + (r.signedOff ? '' : ' · draft until it’s finished') + '</div></div>' +
+        (S.canEditJob(job) ? '<button class="btn btn-ghost btn-sm" data-ro>' + UI.icon.sliders + 'Options</button>' : '') +
         '<button class="btn btn-primary btn-sm" data-print>' + UI.icon.print + 'Print / save PDF</button></div>' +
       '<div class="pages">' + r.pages.join('') + '</div>';
 
@@ -246,10 +436,7 @@
     fit(); window.addEventListener('resize', fit);
     const ready = r.load(U.$('.pages'));
     U.$('[data-print]').onclick = async () => { UI.toast('Preparing pages…'); await ready; await U.sleep(250); window.print(); };
-    if (U.$('[data-pp]')) U.$('[data-pp]').onchange = async (e) => {
-      job.report_settings = Object.assign({}, job.report_settings, { per_page: Number(e.target.value) });
-      await S.save('jobs', job); L.router.refresh();
-    };
+    if (U.$('[data-ro]')) U.$('[data-ro]').onclick = () => L.reportOptions.open(job, { title: 'Report options', ok: 'Update report', onSave: () => L.router.refresh() });
     return () => window.removeEventListener('resize', fit);
   };
 })(window.Lapis);

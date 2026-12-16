@@ -348,11 +348,14 @@
 
   // ---------- photos tab ----------
   function renderPhotos(job, el) {
-    const S = L.store;
+    const S = L.store, I = L.items;
     const ordered = S.reportOrder(job.id);
     const st = S.stats(job.id);
     // the computer: photos the iPad took after the job came in are added from its updated zip
     const more = !UI.field() && S.canEditJob(job);
+    // the computer: pick many photos and give them one comment; photos with the same comment are one defect item
+    const office = !UI.field();
+    const edit = office && S.canEditJob(job);
     const moreBtn = (cls) => '<button type="button" class="btn ' + cls + '" data-more>' + UI.icon.plus + 'Add more photos</button>';
     el.addEventListener('click', (e) => { if (e.target.closest('[data-more]')) addMorePhotos(job); });
     if (!ordered.length) {
@@ -366,13 +369,34 @@
     const loose = ordered.filter((p) => !locs.find((l) => l.id === p.location_id));
     if (loose.length) groups.push({ loc: { name: 'No location', area: '' }, photos: loose });
     const cnt = (n) => '<span class="cnt" title="' + U.plural(n, 'photo') + '">' + n + '</span>';
+    const selBtn = (ids) => edit ? '<button type="button" class="btn btn-ghost btn-sm grp-sel" data-grp-sel="' + ids.join(',') + '">' + UI.icon.check + 'Select</button>' : '';
 
-    // two ways to look: by location (report order, with comments) or a gallery (like SiteCam: every photo, by the day it was taken)
+    // three ways to look: by location (report order, with comments), by defect (photos with the same comment together)
+    // or a gallery (like SiteCam: every photo, by the day it was taken)
     let view = 'locations';
     try { view = localStorage.getItem('lapis.photoView') || view; } catch (e) { /* no storage: default */ }
+    if (view === 'defects' && !office) view = 'locations';
     const byLocation = () => '<div class="loc-groups">' + groups.map((g) => '<section class="loc-group"><h3>' + UI.icon.pin + U.esc(g.loc.name) +
-        (g.loc.area ? ' <span class="area">' + U.esc(g.loc.area) + '</span>' : '') + cnt(g.photos.length) + '</h3>' +
+        (g.loc.area ? ' <span class="area">' + U.esc(g.loc.area) + '</span>' : '') + cnt(g.photos.length) + selBtn(g.photos.map((p) => p.id)) + '</h3>' +
       '<div class="thumbs">' + g.photos.map((p) => UI.thumb(p, num.get(p.id))).join('') + '</div></section>').join('') + '</div>';
+    let items = [];
+    const byDefect = () => {
+      const all = I.group(job.id, ordered, {});
+      items = all.filter((it) => it.loose).concat(all.filter((it) => !it.loose)); // photos still to comment come first
+      return '<p class="small muted def-intro">Photos with the same comment are one defect item in the report. ' +
+          (edit ? 'Click <b>Select</b>, pick the photos (Shift-click picks a run), then <b>Comment</b> to give them one comment.' : '') + '</p>' +
+        '<div class="def-groups">' + items.map((it, i) => '<section class="def-group' + (it.loose ? ' loose' : '') + '" data-item="' + i + '">' +
+          '<div class="def-head"><div class="def-text">' +
+            '<div class="def-title">' + (it.loose ? 'No comment yet' : U.esc(it.comment)) + '</div>' +
+            '<div class="def-meta">' + (it.loose ? '<span>Give these a comment and they join an item.</span>' : '<span class="def-loc">' + UI.icon.pin + U.esc(it.locations.join(', ')) + '</span>') +
+              (it.tags.length ? '<span class="def-tags">' + it.tags.map((t) => '<span class="tagp">' + U.esc(t) + '</span>').join('') + '</span>' : '') + '</div></div>' +
+            cnt(it.photos.length) +
+            (edit ? '<div class="def-acts">' + selBtn(it.photos.map((p) => p.id)) +
+              (it.loose ? '' : '<button type="button" class="icon-btn" data-def-rename title="Change the comment on all ' + it.photos.length + '" aria-label="Change the comment">' + UI.icon.edit + '</button>' +
+                '<button type="button" class="icon-btn" data-def-tags title="Tags" aria-label="Tags">' + UI.icon.tag + '</button>') + '</div>' : '') +
+          '</div>' +
+          '<div class="thumbs">' + it.photos.map((p) => UI.thumb(p, num.get(p.id))).join('') + '</div></section>').join('') + '</div>';
+    };
     const gallery = () => {
       const days = [];
       S.photos(job.id).forEach((p) => { // in the order they were taken
@@ -381,7 +405,7 @@
         if (!g || g.d !== d) days.push(g = { d, photos: [] });
         g.photos.push(p);
       });
-      return '<div class="gallery">' + days.map((g) => '<section class="gal-day"><h3>' + U.esc(g.d) + cnt(g.photos.length) + '</h3><div class="gal-grid">' +
+      return '<div class="gallery">' + days.map((g) => '<section class="gal-day"><h3>' + U.esc(g.d) + cnt(g.photos.length) + selBtn(g.photos.map((p) => p.id)) + '</h3><div class="gal-grid">' +
         g.photos.map((p) => {
           const n = num.get(p.id), loc = S.get('locations', p.location_id), c = (p.comment || '').trim();
           return '<button class="gal-item" data-photo="' + p.id + '" title="' + U.esc('Photo ' + n + ' · ' + (loc ? loc.name : 'No location') + (c ? ' · ' + c : ' · no comment yet')) + '" aria-label="Photo ' + n + '">' +
@@ -389,17 +413,44 @@
             '<span class="num">' + n + '</span>' + (c ? '' : '<span class="todo-dot"></span>') + '</button>';
         }).join('') + '</div></section>').join('') + '</div>';
     };
+
+    // picking photos (the computer): Select, then click photos; Shift-click picks everything between; Ctrl/⌘-click starts picking
+    const sel = new Set();
+    let picking = false, lastId = null;
+    const bar = () => '<div class="pick-bar sel-bar"' + (picking ? '' : ' hidden') + '><span class="grow" data-sel-sum></span>' +
+      '<button type="button" class="btn btn-ghost btn-sm" data-sel-all>All</button><button type="button" class="btn btn-ghost btn-sm" data-sel-none>None</button>' +
+      '<button type="button" class="btn btn-ghost" data-bulk-tags>' + UI.icon.tag + 'Tags</button>' +
+      '<button type="button" class="btn btn-primary" data-bulk-comment>' + UI.icon.edit + 'Comment</button></div>';
+    const mark = () => {
+      el.classList.toggle('picking', picking);
+      document.body.classList.toggle('picking-photos', picking); // the Take photos button would sit over the bar
+      U.$$('[data-photo]', el).forEach((b) => b.classList.toggle('picked', sel.has(b.getAttribute('data-photo'))));
+      const b = el.querySelector('.sel-bar');
+      if (!b) return;
+      b.hidden = !picking;
+      b.querySelector('[data-sel-sum]').innerHTML = sel.size ? '<b>' + sel.size + ' selected</b>' : '<span class="muted">Click photos to select them</span>';
+      b.querySelectorAll('[data-bulk-comment],[data-bulk-tags]').forEach((x) => { x.disabled = !sel.size; });
+      const t = el.querySelector('[data-select]');
+      if (t) t.innerHTML = picking ? UI.icon.close + 'Stop selecting' : UI.icon.check + 'Select';
+    };
+    const picked = () => ordered.filter((p) => sel.has(p.id));
+    const after = () => { sel.clear(); picking = false; L.router.refresh(); };
+
     const draw = () => {
       el.innerHTML =
-        '<div class="photos-head"><div class="seg view-seg" role="group" aria-label="Show photos">' +
+        '<div class="photos-head"><div class="photos-tools"><div class="seg view-seg" role="group" aria-label="Show photos">' +
             '<button type="button" data-view="locations"' + (view === 'locations' ? ' class="on"' : '') + '>By location</button>' +
+            (office ? '<button type="button" data-view="defects"' + (view === 'defects' ? ' class="on"' : '') + '>By defect</button>' : '') +
             '<button type="button" data-view="gallery"' + (view === 'gallery' ? ' class="on"' : '') + '>Gallery</button></div>' +
+            (edit ? '<button type="button" class="btn btn-ghost btn-sm" data-select></button>' : '') + '</div>' +
           '<div class="review-cta"><div class="progress"><span style="width:' + Math.round((st.done / st.total) * 100) + '%"></span></div>' +
           '<span class="small muted">' + st.done + '/' + st.total + ' commented</span></div>' +
           (st.todo && S.canEditJob(job) ? '<a class="btn btn-blue btn-block" href="#/job/' + job.id + '/review">' + UI.icon.review + 'Comment ' + U.plural(st.todo, 'photo') + '</a>' : '') +
           (more ? moreBtn('btn-ghost') : '') + '</div>' +
-        (view === 'gallery' ? gallery() : byLocation());
+        (view === 'gallery' ? gallery() : view === 'defects' ? byDefect() : byLocation()) +
+        (edit ? bar() : '');
       UI.hydrate(el);
+      mark();
     };
     el.addEventListener('click', (e) => {
       const v = e.target.closest('[data-view]');
@@ -409,10 +460,45 @@
         draw();
         return;
       }
+      if (e.target.closest('[data-select]')) { picking = !picking; if (!picking) sel.clear(); mark(); return; }
+      const gs = e.target.closest('[data-grp-sel]');
+      if (gs) { // every photo of a location, item or day
+        const ids = gs.getAttribute('data-grp-sel').split(',');
+        const allIn = ids.every((id) => sel.has(id));
+        ids.forEach((id) => (allIn ? sel.delete(id) : sel.add(id)));
+        picking = true; mark();
+        return;
+      }
+      const dg = e.target.closest('.def-group');
+      if (dg && e.target.closest('[data-def-rename]')) { I.rename(job, items[Number(dg.getAttribute('data-item'))], () => L.router.refresh()); return; }
+      if (dg && e.target.closest('[data-def-tags]')) { I.tagSheet(job, items[Number(dg.getAttribute('data-item'))].photos, () => L.router.refresh()); return; }
+      if (e.target.closest('[data-sel-all]')) { ordered.forEach((p) => sel.add(p.id)); mark(); return; }
+      if (e.target.closest('[data-sel-none]')) { sel.clear(); mark(); return; }
+      if (e.target.closest('[data-bulk-comment]')) { if (sel.size) I.commentSheet(job, picked(), after); return; }
+      if (e.target.closest('[data-bulk-tags]')) { if (sel.size) I.tagSheet(job, picked(), after); return; }
       const t = e.target.closest('[data-photo]');
-      if (t) location.hash = '#/photo/' + t.getAttribute('data-photo');
+      if (!t) return;
+      const id = t.getAttribute('data-photo');
+      if (edit && !picking && (e.ctrlKey || e.metaKey || e.shiftKey)) { picking = true; sel.add(id); lastId = id; mark(); return; }
+      if (picking) {
+        if (e.shiftKey && lastId) { // everything between the last photo clicked and this one, as they're shown
+          const shown = U.$$('[data-photo]', el).map((b) => b.getAttribute('data-photo'));
+          const a = shown.indexOf(lastId), b = shown.indexOf(id);
+          shown.slice(Math.min(a, b), Math.max(a, b) + 1).forEach((x) => sel.add(x));
+        } else if (sel.has(id)) sel.delete(id); else sel.add(id);
+        lastId = id;
+        mark();
+        return;
+      }
+      location.hash = '#/photo/' + id;
     });
+    const onKey = (e) => {
+      if (!el.isConnected) { document.removeEventListener('keydown', onKey); return; }
+      if (e.key === 'Escape' && picking && !document.querySelector('.sheet-backdrop')) { picking = false; sel.clear(); mark(); }
+    };
+    document.addEventListener('keydown', onKey);
     draw();
+    return () => { document.removeEventListener('keydown', onKey); document.body.classList.remove('picking-photos'); };
   }
 
   // ---------- locations tab ----------
@@ -579,7 +665,6 @@
   // ---------- report tab ----------
   function renderReport(job, el) {
     const S = L.store;
-    const settings = job.report_settings || (job.report_settings = { per_page: 4 });
     const photos = S.photos(job.id);
     const included = photos.filter((p) => p.include_in_report !== false).length;
     const reps = S.reports(job.id);
@@ -590,8 +675,9 @@
         '<p class="small muted" style="margin:6px 0 14px">' + (job.report_kind === 'post_construction' ? 'Post' : 'Pre') + '-Construction, Astrea 2026 Universal template. ' + included + ' of ' + photos.length + ' photos included.</p>' +
         (S.canEditJob(job) ? '<a class="btn btn-blue btn-block" href="#/job/' + job.id + '/report/photos">' + UI.icon.image + 'Choose photos and make report</a>'
           : '<a class="btn btn-blue btn-block" href="#/job/' + job.id + '/report/preview">' + UI.icon.doc + 'Preview report</a>') + '</div>' +
-      '<div class="label-caps form-section">Photos per page</div>' +
-      '<div class="radio-row">' + [2, 4, 6].map((n) => '<label><input type="radio" name="pp" value="' + n + '"' + (settings.per_page === n ? ' checked' : '') + (S.canEditJob(job) ? '' : ' disabled') + '><span>' + n + '</span></label>').join('') + '</div>' +
+      '<div class="label-caps form-section">Layout</div>' +
+      '<div class="ro-line"><span class="grow">' + U.esc(L.reportOptions.describe(job)) + '</span>' +
+        (S.canEditJob(job) ? '<button type="button" class="btn btn-ghost btn-sm" data-ro>' + UI.icon.sliders + 'Report options</button>' : '') + '</div>' +
       '<div class="label-caps form-section">Plans (appendix 2.1)</div>' +
       '<p class="small muted" style="margin:0 2px 10px">' + (plans.length ? U.plural(plans.length, 'plan') + ' with ' + U.plural(pinned, 'photo pin') + ' print in the appendix, one plan per page.'
         : 'No plans yet. The appendix shows an empty frame until one is added.') + '</p>' +
@@ -603,7 +689,8 @@
         : '<p class="small muted" style="margin:0 2px">Nothing finished yet. Finish and archive makes Rev A.</p>') +
       '</div></div>';
 
-    el.querySelectorAll('input[name="pp"]').forEach((r) => r.addEventListener('change', async () => { settings.per_page = Number(r.value); await S.save('jobs', job); UI.toast(r.value + ' photos per page'); }));
+    const ro = el.querySelector('[data-ro]');
+    if (ro) ro.onclick = () => L.reportOptions.open(job, { ok: 'Save', onSave: () => { UI.toast('Report options saved'); L.router.refresh(); } });
   }
 
   // ---------- plans tab: the site drawings, with every pinned photo on them (tap a pin to open the photo) ----------

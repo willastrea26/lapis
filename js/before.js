@@ -59,7 +59,8 @@
       else if (!m.pre_location_id) { m.pre_location_id = l.id; await s.saveQuiet('locations', m); }
       map[l.id] = m.id;
     }
-    const photos = s.reportOrder(pre.id).filter((p) => p.include_in_report !== false);
+    const photos = s.reportOrder(pre.id).filter((p) => p.include_in_report !== false); // by location, the order they're shot again in
+    const nOf = new Map(L.items.reportPhotos(pre).map((p, i) => [p.id, i + 1])); // each with the number that survey's report gave it
     const before = [];
     for (let i = 0; i < photos.length; i++) {
       const p = photos[i];
@@ -70,7 +71,7 @@
       const small = await L.images.resize(src, 1600, 0.82);
       const loc = s.get('locations', p.location_id);
       // the before photo keeps the pre-construction photo's id, so linking the same survey again keeps the matches made
-      const b = { id: p.id, n: i + 1, location_id: map[p.location_id] || null, loc_name: loc ? loc.name : '', comment: p.comment || '',
+      const b = { id: p.id, n: nOf.get(p.id) || i + 1, location_id: map[p.location_id] || null, loc_name: loc ? loc.name : '', comment: p.comment || '',
         classification: p.classification || null, crack_mm: p.crack_mm || null, taken_at: p.taken_at, width: small.width, height: small.height };
       await s.putFile('photos', B.path(job, b), small.blob);
       before.push(b);
