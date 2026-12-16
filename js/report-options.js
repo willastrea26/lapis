@@ -71,11 +71,11 @@
       ? sec('Item order', seg('order', [['location', 'Location'], ['taken', 'Time taken'], ['az', 'A–Z']])) +
         sec('Group photos by', seg('group', [['comment', 'Comment'], ['comment_location', 'Comment and location']])) + shape() +
         sec('With each item', chips([chip('show_location', 'Location'), chip('show_tags', 'Tags'), chip('show_date', 'Date'), hasSite ? chip('show_map', 'Map') : '',
-          chip('show_numbers', 'Photo numbers'), chip('show_stamp', 'Date and time on photos')])) +
+          chip('show_numbers', 'Photo numbers'), chip('show_stamp', 'Date on photos')])) +
         pages([chip('index', 'Schedule of items')]) +
         (hasSite || hasPlans ? sec('Numbers on the plans', seg('pins', [['items', 'Item numbers'], ['photos', 'Photo numbers']])) : '')
       : shape() +
-        sec('Caption', chips([chip('cap_location', 'Location'), chip('cap_comment', 'Comment'), chip('cap_time', 'Date and time'), chip('cap_extra', 'Classification and crack width')])) +
+        sec('Caption', chips([chip('cap_location', 'Location'), chip('cap_comment', 'Comment'), chip('cap_time', 'Date'), chip('cap_extra', 'Classification and crack width')])) +
         pages([]));
 
     el.innerHTML = '<div class="rv-body"></div>' +

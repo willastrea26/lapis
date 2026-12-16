@@ -89,13 +89,12 @@
 
     const tocAt = pages.length; add('', { toc: ['1.2'] }); // filled in once page numbers are known
 
-    // when the inspection ran: the first and last photo taken on the inspection day (or overall, if none match that day)
+    // when the inspection ran, for the weather: the first and last photo taken on the inspection day (or overall, if none match
+    // that day). The report itself prints dates only, no times.
     const localDay = (iso) => { const d = new Date(iso); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
     const timed = photos.filter((p) => p.taken_at).map((p) => p.taken_at).sort();
     const onDay = timed.filter((t) => localDay(t) === job.inspection_date);
     const shot = onDay.length ? onDay : timed;
-    const clock = (iso) => new Date(iso).toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit' });
-    const visit = shot.length ? (clock(shot[0]) === clock(shot[shot.length - 1]) ? clock(shot[0]) : clock(shot[0]) + ' to ' + clock(shot[shot.length - 1])) : '';
     const wxAt = (job.latitude != null ? [job.latitude, job.longitude] : (photos.find((p) => p.latitude != null) || null));
     const wxPos = Array.isArray(wxAt) ? wxAt : wxAt ? [wxAt.latitude, wxAt.longitude] : null;
 
@@ -117,7 +116,7 @@
     add('<h2 class="rp-h">1.3 Site Particulars</h2><table class="rp-table compact">' +
       '<tr><th>Address:</th><td colspan="3">' + esc([job.address, job.suburb].filter(Boolean).join(', ')) + '</td></tr>' +
       '<tr><th>State:</th><td>' + esc(job.state || '') + '</td><th style="width:18%">Postcode:</th><td>' + esc(job.postcode || '') + '</td></tr>' +
-      '<tr><th>Date of Inspection:</th><td colspan="3">' + esc(U.fmtDateLong(job.inspection_date)) + (visit ? ', ' + visit : '') + '</td></tr>' +
+      '<tr><th>Date of Inspection:</th><td colspan="3">' + esc(U.fmtDateLong(job.inspection_date)) + '</td></tr>' +
       (shot.length ? '<tr><th>Weather:</th><td colspan="3" data-weather></td></tr>' : '') +
       '<tr><th>Inspected By:</th><td colspan="3">' + esc(surveyor ? surveyor.full_name : '') + '</td></tr>' +
       '<tr><th>Client:</th><td colspan="3">' + esc(job.client_name || '') + '</td></tr>' +
@@ -206,7 +205,7 @@
     const photoBox = (p, n, o) => {
       o = o || {};
       const loc = S.get('locations', p.location_id);
-      const time = RS.cap_time && p.taken_at ? U.fmtDateTime(p.taken_at) : '';
+      const time = RS.cap_time && p.taken_at ? U.fmtDate(p.taken_at) : ''; // the date taken (no time)
       return '<div class="rp-photo"' + (o.h ? ' style="height:' + o.h + 'px"' : '') + '>' +
         '<div class="img"' + (o.w ? ' style="width:' + o.w + 'px;height:' + o.ih + 'px"' : '') + '><img data-photo-src="' + p.id + '" data-variant="report" alt=""></div><div class="cap">' +
         '<div class="hd"><span class="ph">Photo ' + n + '</span>' + (RS.cap_location ? '<span class="loc">' + esc(loc ? loc.name : 'No location') + '</span>' : '') +
@@ -223,7 +222,7 @@
       return '<div class="rp-photo rp-before"><div class="img"><img data-before-src="' + esc(b.id) + '" data-job="' + job.id + '" alt=""></div><div class="cap">' +
         '<div class="hd"><span class="ph pre">Pre-construction</span><span class="loc">Photo ' + b.n + ', Job No: ' + esc(job.pre.job_number) + '</span></div>' +
         '<div class="cm">' + esc(b.comment || '—') + '</div>' + extra(b) +
-        '<div class="meta">' + U.fmtDateTime(b.taken_at) + '</div></div></div>';
+        '<div class="meta">' + U.fmtDate(b.taken_at) + '</div></div></div>';
     };
 
     const W = 626, H = 837; // the inside of a photo page (the tight body), in px
@@ -258,7 +257,7 @@
       }
     } else if (items.length) {
       // by defect item: the item's heading (its comment, location, tags, date, and a small map of where its photos were taken),
-      // then all of its photos edge to edge, 4 px apart, the date and time on each.
+      // then all of its photos edge to edge, 4 px apart, the date on each.
       // Photos per page sets the grid: 2 a page is one column of two, 4, 6 and 8 are two columns of two, three or four rows
       // (before | now: a pair a row). A page holds no more than that many, and the photos are as big as that many can be
       // under an item's heading: two across fill the width (trimmed top and bottom when the height runs short, as in photo by
@@ -288,13 +287,13 @@
       const cont = (i) => '<div class="rp-ibar cont"><span class="no">Item ' + (i + 1) + '</span><span class="ct">continued</span></div>';
       const stamp = (bits) => (bits ? '<span class="st">' + bits + '</span>' : '');
       const cell = (p) => '<div class="rp-cell" style="height:' + ch + 'px"><img data-photo-src="' + p.id + '" data-variant="report" alt="">' +
-        stamp((RS.show_numbers ? '<b>' + numOf.get(p.id) + '</b>' : '') + (RS.show_stamp && p.taken_at ? '<span>' + esc(U.fmtDateTime(p.taken_at)) + '</span>' : '') +
+        stamp((RS.show_numbers ? '<b>' + numOf.get(p.id) + '</b>' : '') + (RS.show_stamp && p.taken_at ? '<span>' + esc(U.fmtDate(p.taken_at)) + '</span>' : '') +
           (linked && p.change ? '<i>' + esc(BF.changeLabel(p.change)) + '</i>' : '')) + '</div>';
       const beforeCell = (p) => {
         const b = BF.get(job, p.pre_id);
         if (!b) return '<div class="rp-cell none" style="height:' + ch + 'px"><span>No corresponding pre-construction photograph</span></div>';
         return '<div class="rp-cell" style="height:' + ch + 'px"><img data-before-src="' + esc(b.id) + '" data-job="' + job.id + '" alt="">' +
-          stamp('<b class="pre">Before</b><span>Photo ' + b.n + (RS.show_stamp && b.taken_at ? ' · ' + esc(U.fmtDateTime(b.taken_at)) : '') + '</span>') + '</div>';
+          stamp('<b class="pre">Before</b><span>Photo ' + b.n + (RS.show_stamp && b.taken_at ? ' · ' + esc(U.fmtDate(b.taken_at)) : '') + '</span>') + '</div>';
       };
       const rowHtml = (row) => (pairs ? beforeCell(row[0]) + cell(row[0]) : row.map(cell).join(''));
       const grid = (rows) => '<div class="rp-grid" style="grid-template-columns:repeat(' + cols + ',' + cellW + 'px);justify-content:center;gap:' + G + 'px;margin-top:' + HEAD_GAP + 'px">' + rows.map(rowHtml).join('') + '</div>';
