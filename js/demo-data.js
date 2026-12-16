@@ -26,7 +26,7 @@
     ],
     photographs: [
       'All external observations and photographs taken of the structure are from the ground level only, while all internal photographs taken include features visible from standing position.',
-      'Photographs included within the Lapis documentation include an exact time stamp detailing time of inspection, and are identified with a unique geo-tag.',
+      'Photographs included within the Lapis documentation show the date of inspection, and are identified with a unique geo-tag.',
     ],
     exclusions_intro: 'While every effort has been made to identify all existing conditions and apparent defects, exclusions within this report may exist as a result of certain circumstances, including (but not limited to):',
     exclusions: [

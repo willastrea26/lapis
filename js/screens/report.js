@@ -26,6 +26,8 @@
     const org = S.org();
     const tpl = S.template(job);
     const B = Object.assign({}, L.demo.BLOCKS, (tpl && tpl.blocks) || {});
+    // templates set up before the report showed dates only still say the photos carry an exact time stamp: they get the new wording
+    B.photographs = (B.photographs || []).map((t) => t.replace('include an exact time stamp detailing time of inspection', 'show the date of inspection'));
     // the sign-off (Approved by, Position, Signed, the name under SIGNED, Report Sign-off) is always left blank, to be signed by hand or in the PDF
     const reportBy = S.profile(job.report_by_id), surveyor = S.profile(job.surveyor_id);
     // how it's set out (Make report's options, js/report-options.js)
