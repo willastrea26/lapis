@@ -11,15 +11,14 @@
     // by defect item
     group: 'comment',         // 'comment' or 'comment_location'
     order: 'location',        // 'location', 'taken' or 'az'
-    across: 2,                // photos across the page: 2 large, 3 medium, 4 small
     show_tags: true, show_location: true, show_date: true, show_map: true, show_numbers: true, show_stamp: true,
     index: true,              // the schedule of items after the documentation page
     new_page: false,          // each item starts a new page
     pins: 'items',            // site and floor plan pins: 'items' (item numbers) or 'photos' (photo numbers)
     // photo by photo
-    per_page: 4,
     cap_location: true, cap_comment: true, cap_time: true, cap_extra: true,
     // both
+    per_page: 4,              // photos on a page: 2, 4, 6 or 8 (sets how big they print)
     shape: 'landscape',       // 'landscape' (4:3), 'square' or 'portrait' (3:4)
     before: true,             // post-construction: the matching before photo beside each photo
     site_plan: true, definitions: true, floor_plans: true,
@@ -32,7 +31,7 @@
     const s = Object.assign({}, R.DEFAULTS, mine(), own);
     if (!own.layout && job.status === 'issued') s.layout = 'photos'; // finished before there was a choice: it keeps the photo-by-photo layout
     s.per_page = [2, 4, 6, 8].includes(Number(s.per_page)) ? Number(s.per_page) : 4;
-    s.across = [2, 3, 4].includes(Number(s.across)) ? Number(s.across) : 2;
+    delete s.across; // photo size (large, medium, small) before photos per page took its place
     return s;
   };
   R.save = async (job, s) => {
@@ -41,7 +40,7 @@
     try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) { /* not kept as the default: fine */ }
   };
 
-  // The options beside the report preview: the layout and photo size up front, everything else under More options.
+  // The options beside the report preview: the layout and photos per page up front, everything else under More options.
   // el: the panel; onChange(name) runs after each change. Returns status(html) and warn(html) for the lines at the bottom.
   R.panel = (job, el, onChange) => {
     const s = R.settings(job);
@@ -64,8 +63,8 @@
     const main = () =>
       sec('Layout', seg('layout', [['items', 'By defect item'], ['photos', 'Photo by photo']]) +
         '<p class="rv-help">' + (byItem() ? 'Photos with the same comment are one item, shown together.' : 'Every photo in order, each with its own caption.') + '</p>') +
-      (byItem() ? sec('Photo size', seg('across', [[2, 'Large'], [3, 'Medium'], [4, 'Small']])) + sw('new_page', 'Each item on a new page')
-        : sec('Photos per page', seg('per_page', [[2, '2'], [4, '4'], [6, '6'], [8, '8']]))) +
+      sec('Photos per page', seg('per_page', [[2, '2'], [4, '4'], [6, '6'], [8, '8']])) +
+      (byItem() ? sw('new_page', 'Each item on a new page') : '') +
       (linked ? sw('before', 'Before photo beside each photo') +
         (!byItem() && s.before && s.per_page === 8 ? '<p class="rv-help">With before photos beside them, 8 a page prints as 6.</p>' : '') : '');
     const extra = () => (byItem()

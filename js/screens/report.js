@@ -258,10 +258,14 @@
       }
     } else if (items.length) {
       // by defect item: the item's heading (its comment, location, tags, date, and a small map of where its photos were taken),
-      // then all of its photos edge to edge, 4 px apart, the date and time on each
-      const G = 4, cols = pairs ? 2 : RS.across;
+      // then all of its photos edge to edge, 4 px apart, the date and time on each.
+      // Photos per page sets the grid: 2 a page is one column of two, 4, 6 and 8 are two columns of two, three or four rows
+      // (before | now: a pair a row). A page holds no more than that many, and the photos are as big as that many can be
+      // under an item's heading: two across fill the width (trimmed top and bottom when the height runs short, as in photo by
+      // photo); one across keeps the shape chosen, centred.
+      const G = 4, cols = pairs || perPage > 2 ? 2 : 1, rowsPer = perPage / cols;
       const cw = (W - G * (cols - 1)) / cols;
-      const ch = Math.floor(Math.min(cw / ASPECT, 560));
+      let ch = 0, cellW = 0; // set once the headings are measured, below
       const ITEM_GAP = 26, HEAD_GAP = 8;
       const short = (arr, k) => (arr.length > k ? arr.slice(0, k).join(', ') + ' and ' + (arr.length - k) + ' more' : arr.join(', '));
       const defect = (it) => (it.loose ? L.items.GENERAL : it.comment);
@@ -293,7 +297,7 @@
           stamp('<b class="pre">Before</b><span>Photo ' + b.n + (RS.show_stamp && b.taken_at ? ' · ' + esc(U.fmtDateTime(b.taken_at)) : '') + '</span>') + '</div>';
       };
       const rowHtml = (row) => (pairs ? beforeCell(row[0]) + cell(row[0]) : row.map(cell).join(''));
-      const grid = (rows) => '<div class="rp-grid" style="grid-template-columns:repeat(' + cols + ',1fr);gap:' + G + 'px;margin-top:' + HEAD_GAP + 'px">' + rows.map(rowHtml).join('') + '</div>';
+      const grid = (rows) => '<div class="rp-grid" style="grid-template-columns:repeat(' + cols + ',' + cellW + 'px);justify-content:center;gap:' + G + 'px;margin-top:' + HEAD_GAP + 'px">' + rows.map(rowHtml).join('') + '</div>';
 
       // the schedule of items: one line an item, with the page it starts on (filled in below, once the pages are laid out)
       if (RS.index) {
@@ -318,25 +322,31 @@
         chunks.forEach((c, k) => add((k ? '' : title) + tbl(c), { tight: true, toc: k ? [] : ['sched'] }));
       }
 
-      // lay the items out: the headings are measured as they'll print, then rows of photos fill each page; an item too big
-      // for what's left of a page carries on at the top of the next, under "Item n continued"
+      // lay the items out: the headings are measured as they'll print, then rows of photos fill each page, up to the photos per
+      // page; an item too big for what's left of a page carries on at the top of the next, under "Item n continued"
       const heads = items.map(head);
       const hs = await measure(heads.concat(cont(0)), W);
       const contH = hs.pop();
+      // the photo size: the rows a page takes under the tallest heading (a very long one is allowed for only so far: its page holds a row less)
+      const headRoom = Math.min(Math.max(...hs), 200);
+      const fit = (H - headRoom - HEAD_GAP - G * (rowsPer - 1)) / rowsPer;
+      ch = Math.floor(Math.min(cw / ASPECT, fit));
+      cellW = cols === 1 && cw / ASPECT > fit ? Math.floor(ch * ASPECT) : cw;
       const perRow = pairs ? 1 : cols;
       const sheets = [], itemSheet = [];
-      let cur = null, y = 0;
-      const newSheet = () => { cur = []; sheets.push(cur); y = 0; };
+      let cur = null, y = 0, rows = 0;
+      const newSheet = () => { cur = []; sheets.push(cur); y = 0; rows = 0; };
       items.forEach((it, i) => {
-        if (!cur || (RS.new_page && cur.length) || (y > 0 && y + ITEM_GAP + hs[i] + HEAD_GAP + ch > H)) newSheet();
+        if (!cur || (RS.new_page && cur.length) || rows >= rowsPer || (y > 0 && y + ITEM_GAP + hs[i] + HEAD_GAP + ch > H)) newSheet();
         const top = y > 0 ? ITEM_GAP : 0;
         cur.push({ html: heads[i], top });
         itemSheet[i] = sheets.length - 1;
         y += top + hs[i];
         let here = [];
         for (let k = 0; k < it.photos.length; k += perRow) {
-          if (here.length && y + G + ch > H) { cur.push({ html: grid(here) }); newSheet(); cur.push({ html: cont(i) }); y = contH; here = []; }
+          if (here.length && (y + G + ch > H || rows >= rowsPer)) { cur.push({ html: grid(here) }); newSheet(); cur.push({ html: cont(i) }); y = contH; here = []; }
           y += (here.length ? G : HEAD_GAP) + ch;
+          rows++;
           here.push(it.photos.slice(k, k + perRow));
         }
         if (here.length) cur.push({ html: grid(here) });
