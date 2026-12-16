@@ -1,5 +1,6 @@
-/* Lapis: how the report is laid out. Make report opens these options. They're kept with the project (job.report_settings,
-   so they travel in the job zip), and the last ones used on this device are where the next project starts. */
+/* Lapis: how the report is laid out. The options sit beside the report preview, and the pages change as soon as one is picked.
+   They're kept with the project (job.report_settings, so they travel in the job zip), and the last ones used on this device are
+   where the next project starts. */
 (function (L) {
   'use strict';
   const U = L.U, UI = L.UI;
@@ -23,7 +24,7 @@
     before: true,             // post-construction: the matching before photo beside each photo
     site_plan: true, definitions: true, floor_plans: true,
   };
-  const KEY = 'lapis.reportDefaults';
+  const KEY = 'lapis.reportDefaults', MORE = 'lapis.reportMore';
   const mine = () => { try { return JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (e) { return {}; } };
 
   R.settings = (job) => {
@@ -40,85 +41,79 @@
     try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) { /* not kept as the default: fine */ }
   };
 
-  // one line saying how the report is set out, for the Report tab
-  R.describe = (job) => {
+  // The options beside the report preview: the layout and photo size up front, everything else under More options.
+  // el: the panel; onChange(name) runs after each change. Returns status(html) and warn(html) for the lines at the bottom.
+  R.panel = (job, el, onChange) => {
     const s = R.settings(job);
-    if (s.layout === 'photos') return 'Photo by photo, ' + s.per_page + ' a page';
-    return 'By defect item, ' + ({ 2: 'large photos (2 across)', 3: 'medium photos (3 across)', 4: 'small photos (4 across)' })[s.across] +
-      (s.show_map && job.latitude != null ? ', map with each item' : '');
-  };
-
-  // what the report will hold with these settings
-  const summary = (job, s) => {
-    const S = L.store;
-    const photos = S.reportOrder(job.id).filter((p) => p.include_in_report !== false);
-    if (!photos.length) return 'No photos are chosen for the report yet.';
-    if (s.layout === 'photos') {
-      const per = L.before.linked(job) && s.before ? Math.min(s.per_page, 6) / 2 : s.per_page;
-      return '<b>' + U.plural(photos.length, 'photo') + '</b> on ' + U.plural(Math.ceil(photos.length / per), 'page') + '.';
-    }
-    const items = L.items.group(job.id, photos, { by: s.group, order: s.order, mergeLoose: true });
-    const loose = items.find((it) => it.loose);
-    return '<b>' + U.plural(photos.length, 'photo') + '</b> in <b>' + U.plural(items.length, 'item') + '</b>.' +
-      (loose ? ' <span class="warn">' + U.plural(loose.photos.length, 'photo has', 'photos have') + ' no comment yet. They go together as one item at the end.</span>' : '');
-  };
-
-  // o: { title, ok (button label), onSave(settings) }
-  R.open = (job, o) => {
-    o = o || {};
-    const s = R.settings(job);
-    const pairs = !!L.before.linked(job);
+    const linked = L.before.linked(job);
     const hasSite = job.latitude != null && job.longitude != null;
+    const hasPlans = L.store.all('floor_plans').some((f) => f.job_id === job.id);
+    let more = false;
+    try { more = localStorage.getItem(MORE) === '1'; } catch (e) { /* closed */ }
+
     const seg = (name, opts) => '<div class="seg ro-seg" data-name="' + name + '">' + opts.map((x) => '<button type="button" data-v="' + x[0] + '"' +
       (String(s[name]) === String(x[0]) ? ' class="on"' : '') + '>' + x[1] + '</button>').join('') + '</div>';
-    const tog = (name, label) => '<button type="button" class="chip ro-tog' + (s[name] ? ' on' : '') + '" data-tog="' + name + '" aria-pressed="' + !!s[name] + '">' + label + '</button>';
-    const row = (label, ctl) => '<div class="ro-row"><div class="ro-label">' + label + '</div><div class="ro-ctl">' + ctl + '</div></div>';
-    const shape = row('Photo shape', seg('shape', [['landscape', 'Landscape 4:3'], ['square', 'Square'], ['portrait', 'Portrait 3:4']]));
-    const body = () =>
-      row('Layout', seg('layout', [['items', 'By defect item'], ['photos', 'Photo by photo']])) +
-      '<p class="ro-help">' + (s.layout === 'items'
-        ? 'Photos with the same comment make one item. Each item shows its comment, location and tags once, then all of its photos close together.'
-        : 'Every photo in order with its own caption, a set number to a page.') + '</p>' +
-      (s.layout === 'items'
-        ? row('Group into items', seg('group', [['comment', 'By comment'], ['comment_location', 'By comment and location']])) +
-          row('Item order', seg('order', [['location', 'Location order'], ['taken', 'Time taken'], ['az', 'A–Z']])) +
-          row('Photo size', seg('across', [[2, 'Large · 2 across'], [3, 'Medium · 3 across'], [4, 'Small · 4 across']])) + shape +
-          row('With each item', '<div class="ro-chips">' + tog('show_tags', 'Tags') + tog('show_location', 'Location') + tog('show_date', 'Date') +
-            (hasSite ? tog('show_map', 'Map of where') : '') + tog('show_numbers', 'Photo numbers') + tog('show_stamp', 'Date and time on photos') + '</div>') +
-          row('Pages', '<div class="ro-chips">' + tog('index', 'Schedule of items') + tog('new_page', 'Each item on a new page') + '</div>') +
-          row('Plan pins show', seg('pins', [['items', 'Item numbers'], ['photos', 'Photo numbers']]))
-        : row('Photos per page', seg('per_page', [[2, '2'], [4, '4'], [6, '6'], [8, '8']])) + shape +
-          row('Caption', '<div class="ro-chips">' + tog('cap_location', 'Location') + tog('cap_comment', 'Comment') + tog('cap_time', 'Date and time') +
-            tog('cap_extra', 'Classification and crack width') + '</div>')) +
-      (pairs ? row('Before photos', '<div class="ro-chips">' + tog('before', 'Beside each photo') + '</div>') +
-        (s.layout === 'photos' && s.before && s.per_page === 8 ? '<p class="ro-help">With before photos beside them, 8 a page prints as 6 (3 pairs).</p>' : '') : '') +
-      row('Sections', '<div class="ro-chips">' + (hasSite ? tog('site_plan', '1.3.1 Site plan') : '') + tog('definitions', '1.5 Definitions') + tog('floor_plans', '2.1 Floor plans') + '</div>') +
-      '<div class="ro-sum">' + summary(job, s) + '</div>' +
-      '<div class="row ro-actions"><button type="button" class="btn btn-ghost" data-ro-cancel>Cancel</button>' +
-        '<button type="button" class="btn btn-primary" data-ro-ok>' + UI.icon.doc + U.esc(o.ok || 'Save') + '</button></div>';
+    const chip = (name, label) => '<button type="button" class="chip ro-tog' + (s[name] ? ' on' : '') + '" data-tog="' + name + '" aria-pressed="' + !!s[name] + '">' + label + '</button>';
+    const chips = (list) => '<div class="ro-chips">' + list.join('') + '</div>';
+    const sw = (name, label) => '<label class="switch rv-sw"><input type="checkbox" data-sw="' + name + '"' + (s[name] ? ' checked' : '') + '><span>' + label + '</span></label>';
+    const sec = (label, ctl) => '<div class="rv-sec"><div class="rv-h">' + label + '</div>' + ctl + '</div>';
+    const byItem = () => s.layout === 'items';
+    const shape = () => sec('Photo shape', seg('shape', [['landscape', '4:3'], ['square', 'Square'], ['portrait', '3:4']]));
+    const pages = (list) => sec('Pages', chips(list.concat([hasSite ? chip('site_plan', 'Site plan') : '', chip('definitions', 'Definitions'), chip('floor_plans', 'Floor plans')])));
 
-    const sh = UI.sheet({ title: o.title || 'Report options', cls: 'sheet-wide', body: '<div class="ro">' + body() + '</div>' });
-    const root = sh.el.querySelector('.ro');
-    const scroller = sh.el.closest('.sheet');
-    const redraw = () => { const top = scroller.scrollTop; root.innerHTML = body(); scroller.scrollTop = top; };
-    root.addEventListener('click', async (e) => {
+    const main = () =>
+      sec('Layout', seg('layout', [['items', 'By defect item'], ['photos', 'Photo by photo']]) +
+        '<p class="rv-help">' + (byItem() ? 'Photos with the same comment are one item, shown together.' : 'Every photo in order, each with its own caption.') + '</p>') +
+      (byItem() ? sec('Photo size', seg('across', [[2, 'Large'], [3, 'Medium'], [4, 'Small']])) + sw('new_page', 'Each item on a new page')
+        : sec('Photos per page', seg('per_page', [[2, '2'], [4, '4'], [6, '6'], [8, '8']]))) +
+      (linked ? sw('before', 'Before photo beside each photo') +
+        (!byItem() && s.before && s.per_page === 8 ? '<p class="rv-help">With before photos beside them, 8 a page prints as 6.</p>' : '') : '');
+    const extra = () => (byItem()
+      ? sec('Item order', seg('order', [['location', 'Location'], ['taken', 'Time taken'], ['az', 'A–Z']])) +
+        sec('Group photos by', seg('group', [['comment', 'Comment'], ['comment_location', 'Comment and location']])) + shape() +
+        sec('With each item', chips([chip('show_location', 'Location'), chip('show_tags', 'Tags'), chip('show_date', 'Date'), hasSite ? chip('show_map', 'Map') : '',
+          chip('show_numbers', 'Photo numbers'), chip('show_stamp', 'Date and time on photos')])) +
+        pages([chip('index', 'Schedule of items')]) +
+        (hasSite || hasPlans ? sec('Numbers on the plans', seg('pins', [['items', 'Item numbers'], ['photos', 'Photo numbers']])) : '')
+      : shape() +
+        sec('Caption', chips([chip('cap_location', 'Location'), chip('cap_comment', 'Comment'), chip('cap_time', 'Date and time'), chip('cap_extra', 'Classification and crack width')])) +
+        pages([]));
+
+    el.innerHTML = '<div class="rv-body"></div>' +
+      '<div class="rv-foot"><div class="rv-status" aria-live="polite">Changes show on the pages straight away.</div><div class="rv-warn" hidden></div></div>';
+    const body = el.querySelector('.rv-body');
+    const draw = () => {
+      body.innerHTML = main() +
+        '<button type="button" class="rv-more' + (more ? ' open' : '') + '" data-more aria-expanded="' + more + '"><span>More options</span>' + UI.icon.down + '</button>' +
+        (more ? '<div class="rv-extra">' + extra() + '</div>' : '');
+    };
+    const set = (name, v) => {
+      s[name] = v;
+      draw();
+      R.save(job, s).catch((e) => console.warn(e)); // the job has the new settings straight away; the save on the device follows
+      onChange(name);
+    };
+    el.addEventListener('click', (e) => {
       const b = e.target.closest('.ro-seg button');
       if (b) {
         const name = b.closest('.ro-seg').getAttribute('data-name'), v = b.getAttribute('data-v');
-        s[name] = /^\d+$/.test(v) ? Number(v) : v;
-        redraw();
+        if (String(s[name]) !== v) set(name, /^\d+$/.test(v) ? Number(v) : v);
         return;
       }
       const t = e.target.closest('[data-tog]');
-      if (t) { const name = t.getAttribute('data-tog'); s[name] = !s[name]; redraw(); return; }
-      if (e.target.closest('[data-ro-cancel]')) { sh.close(); return; }
-      if (e.target.closest('[data-ro-ok]')) {
-        await R.save(job, s);
-        sh.close();
-        if (o.onSave) o.onSave(s);
+      if (t) { const name = t.getAttribute('data-tog'); set(name, !s[name]); return; }
+      if (e.target.closest('[data-more]')) {
+        more = !more;
+        try { localStorage.setItem(MORE, more ? '1' : '0'); } catch (x) { /* not remembered: fine */ }
+        draw();
       }
     });
-    return sh;
+    el.addEventListener('change', (e) => { const c = e.target.closest('[data-sw]'); if (c) set(c.getAttribute('data-sw'), c.checked); });
+    draw();
+    return {
+      status: (html, done) => { const st = el.querySelector('.rv-status'); st.innerHTML = html; st.classList.toggle('done', !!done); },
+      warn: (html) => { const w = el.querySelector('.rv-warn'); w.innerHTML = html || ''; w.hidden = !html; },
+    };
   };
 
   L.reportOptions = R;

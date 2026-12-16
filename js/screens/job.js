@@ -675,9 +675,6 @@
         '<p class="small muted" style="margin:6px 0 14px">' + (job.report_kind === 'post_construction' ? 'Post' : 'Pre') + '-Construction, Astrea 2026 Universal template. ' + included + ' of ' + photos.length + ' photos included.</p>' +
         (S.canEditJob(job) ? '<a class="btn btn-blue btn-block" href="#/job/' + job.id + '/report/photos">' + UI.icon.image + 'Choose photos and make report</a>'
           : '<a class="btn btn-blue btn-block" href="#/job/' + job.id + '/report/preview">' + UI.icon.doc + 'Preview report</a>') + '</div>' +
-      '<div class="label-caps form-section">Layout</div>' +
-      '<div class="ro-line"><span class="grow">' + U.esc(L.reportOptions.describe(job)) + '</span>' +
-        (S.canEditJob(job) ? '<button type="button" class="btn btn-ghost btn-sm" data-ro>' + UI.icon.sliders + 'Report options</button>' : '') + '</div>' +
       '<div class="label-caps form-section">Plans (appendix 2.1)</div>' +
       '<p class="small muted" style="margin:0 2px 10px">' + (plans.length ? U.plural(plans.length, 'plan') + ' with ' + U.plural(pinned, 'photo pin') + ' print in the appendix, one plan per page.'
         : 'No plans yet. The appendix shows an empty frame until one is added.') + '</p>' +
@@ -688,9 +685,6 @@
         '<div class="meta">' + U.esc(r.status) + (r.issued_at ? ' ' + U.fmtDate(r.issued_at) : '') + (r.issued_by && S.profile(r.issued_by) ? ' by ' + U.esc(S.profile(r.issued_by).full_name) : '') + '</div></span></div>').join('') + '</div>'
         : '<p class="small muted" style="margin:0 2px">Nothing finished yet. Finish and archive makes Rev A.</p>') +
       '</div></div>';
-
-    const ro = el.querySelector('[data-ro]');
-    if (ro) ro.onclick = () => L.reportOptions.open(job, { ok: 'Save', onSave: () => { UI.toast('Report options saved'); L.router.refresh(); } });
   }
 
   // ---------- plans tab: the site drawings, with every pinned photo on them (tap a pin to open the photo) ----------

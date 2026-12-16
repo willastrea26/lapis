@@ -1623,26 +1623,53 @@ button.share-opt.main { background: var(--blue-50); }
 .pdf-stage .rp-photo .cap .ph { line-height: 10px; padding: 0 7px 8px; }
 
 /* ===================== defect items: one comment for many photos, the report by defect item, Make report's options ===================== */
-/* report options (Make report, the Report tab, the preview) */
+/* wide sheets (one comment for many photos) */
 @media (min-width: 768px) { .sheet.sheet-wide { max-width: 760px; } }
-.ro-row { display: grid; grid-template-columns: 1fr; gap: 7px; padding: 11px 0; border-top: 1px solid var(--line); }
-.ro-row:first-child { border-top: 0; padding-top: 2px; }
-.ro-label { font-size: 13.5px; font-weight: 500; color: var(--navy); }
+/* report options: beside the report preview, a column on the left on a computer and above the pages on a narrow screen.
+   A change lays the report out again; the pages it changed glow for a moment. */
 .ro-seg { flex-wrap: wrap; overflow: visible; gap: 6px; padding-bottom: 0; }
-.ro-seg button { height: 34px; padding: 0 13px; font-size: 13.5px; }
+.ro-seg button { flex: 1 1 auto; height: 34px; padding: 0 10px; font-size: 13.5px; }
 .ro-chips { display: flex; flex-wrap: wrap; gap: 6px; }
-.chip.ro-tog { height: 34px; padding: 0 13px; font-size: 13.5px; }
+.chip.ro-tog { height: 32px; padding: 0 12px; font-size: 13px; }
 .chip.ro-tog:not(.on) { background: #fff; border-color: var(--line); color: var(--muted); }
-.ro-help { margin: -4px 2px 8px; font-size: 13px; line-height: 1.45; color: var(--muted); }
-.ro-sum { margin-top: 12px; padding: 12px 14px; border-radius: 12px; background: var(--bg); font-size: 13.5px; line-height: 1.45; color: var(--navy); }
-.ro-sum b { font-weight: 500; }
-.ro-sum .warn { display: block; margin-top: 4px; color: var(--amber-ink); }
-.ro-actions { margin-top: 14px; justify-content: flex-end; gap: 8px; }
-@media (min-width: 700px) {
-  .ro-row { grid-template-columns: 150px 1fr; align-items: center; gap: 14px; }
-  .ro-help { margin-left: 166px; }
+.rv-panel { background: #fff; border-bottom: 1px solid var(--line); }
+.rv-body, .rv-foot { max-width: 720px; margin: 0 auto; }
+.rv-body { padding: 18px 16px 8px; }
+.rv-sec { margin-bottom: 16px; }
+.rv-h { margin: 0 2px 8px; font-size: 12px; font-weight: 500; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.rv-help { margin: 8px 2px 0; font-size: 13px; line-height: 1.45; color: var(--muted); }
+.switch.rv-sw { margin: 0 0 10px; padding: 10px 12px; font-size: 14px; }
+.switch.rv-sw input { flex: none; width: 20px; height: 20px; margin: 0; }
+.rv-more { display: flex; align-items: center; justify-content: space-between; width: 100%; margin-top: 6px; padding: 12px 2px; border: 0; border-top: 1px solid var(--line); background: none; font-weight: 500; font-size: 14px; color: var(--blue); cursor: pointer; }
+.rv-more svg { width: 18px; height: 18px; transition: transform .2s; }
+.rv-more.open svg { transform: rotate(180deg); }
+.rv-extra { padding-top: 4px; }
+.rv-foot { padding: 12px 16px calc(14px + var(--safe-b)); border-top: 1px solid var(--line); background: #fff; font-size: 13px; line-height: 1.45; }
+.rv-status { color: var(--muted); }
+.rv-status.done { color: var(--blue); font-weight: 500; }
+.rv-show { margin-left: 4px; padding: 2px 10px; border: 1.5px solid var(--blue-100); border-radius: 999px; background: var(--blue-50); color: var(--blue); font-weight: 500; font-size: 12.5px; cursor: pointer; }
+.rv-warn { margin-top: 6px; color: var(--amber-ink); }
+.pages { transition: opacity .2s; }
+.pages.busy { opacity: .55; transition-delay: .15s; }
+.rv-stage { position: fixed; left: -30000px; top: 0; visibility: hidden; pointer-events: none; }
+.pages .rp.rv-changed { animation: rv-flash 3s ease-out both; }
+.pages .rp.rv-changed::after { content: "Changed"; position: absolute; top: 14px; left: 14px; z-index: 5; padding: 4px 12px; border-radius: 999px; background: var(--blue); color: #fff;
+  font-size: 13px; font-weight: 500; line-height: 1.4; letter-spacing: 0; animation: rv-tag 3s ease-out both; }
+@keyframes rv-flash {
+  0%, 45% { box-shadow: 0 0 0 5px var(--blue), 0 12px 32px -14px rgba(0,26,51,.4); }
+  100% { box-shadow: 0 0 0 5px rgba(31,104,219,0), 0 12px 32px -14px rgba(0,26,51,.4); }
 }
-.ro-line { display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 14px; border: 1.5px solid var(--line); border-radius: 12px; font-size: 14px; color: var(--navy); }
+@keyframes rv-tag { 0%, 60% { opacity: 1; } 100% { opacity: 0; } }
+@media (min-width: 1000px) {
+  .rv.with-panel { display: grid; grid-template-columns: 300px minmax(0, 1fr); align-items: start; }
+  .rv-panel { position: sticky; top: var(--rb-h, 56px); display: flex; flex-direction: column; height: calc(100vh - var(--rb-h, 56px)); overflow-y: auto; border-bottom: 0; border-right: 1px solid var(--line); }
+  .rv-body { flex: 1 0 auto; width: 100%; }
+  .rv-foot { position: sticky; bottom: 0; width: 100%; }
+}
+@media print {
+  .rv-panel, .rv-stage, .rp.rv-changed::after { display: none !important; }
+  .rv { display: block !important; }
+}
 
 /* photos tab: picking photos, and the photos by defect */
 .photos-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 12px; }

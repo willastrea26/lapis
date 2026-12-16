@@ -1,6 +1,6 @@
 /* Lapis: choose the photos for the report. Comes before the report: every photo of the project, by defect item (or by location
    for the photo-by-photo layout); tap one to put it in or take it out (photos.include_in_report), then Make report, which opens
-   the report options (js/report-options.js) and then the report. */
+   the report preview, where the layout is chosen beside the pages (js/report-options.js). */
 (function (L) {
   'use strict';
   const U = L.U, UI = L.UI;
@@ -53,8 +53,7 @@
           '<p class="small muted">' + (byItem
             ? 'The report is set out by defect item: photos with the same comment are one item. Tap a photo to put it in or leave it out. The numbers are the photo numbers the report will use.'
             : 'Tap a photo to put it in the report or leave it out. The numbers are the photo numbers the report will use.') + '</p></div>' +
-          '<div class="pick-all"><button type="button" class="btn btn-ghost btn-sm" data-ro>' + UI.icon.sliders + 'Report options</button>' +
-            '<button type="button" class="btn btn-ghost btn-sm" data-all>Select all</button><button type="button" class="btn btn-ghost btn-sm" data-none>Clear all</button></div></div>' +
+          '<div class="pick-all"><button type="button" class="btn btn-ghost btn-sm" data-all>Select all</button><button type="button" class="btn btn-ghost btn-sm" data-none>Clear all</button></div></div>' +
         (order.length ? groups.map((g) => '<section class="pick-group' + (byItem ? ' by-item' : '') + '" data-group="' + g.id + '">' + head(g) +
           '<div class="pick-grid">' + g.photos.map(tile).join('') + '</div></section>').join('')
           : UI.empty('art:pipes-a', 'No photos yet', 'Take photos on site first, then choose which go in the report.')) +
@@ -110,14 +109,10 @@
       if (g) { const grp = groups.find((x) => x.id === g.getAttribute('data-grp')); set(grp.photos, !grp.photos.every(isIn)); return; }
       if (e.target.closest('[data-all]')) return set(order, true);
       if (e.target.closest('[data-none]')) return set(order, false);
-      if (e.target.closest('[data-ro]')) {
-        L.reportOptions.open(job, { ok: 'Save', onSave: () => L.router.refresh() });
-        return;
-      }
       const make = e.target.closest('[data-make]');
       if (make) {
         if (make.classList.contains('disabled')) { UI.toast('Choose at least one photo for the report'); return; }
-        L.reportOptions.open(job, { title: 'Make report', ok: 'Make report', onSave: () => { location.hash = '#/job/' + jobId + '/report/preview'; } });
+        location.hash = '#/job/' + jobId + '/report/preview';
       }
     });
 

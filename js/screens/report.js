@@ -6,6 +6,18 @@
   // navy band across the top of each page, with a Lapis-blue edge along its slope
   const BAND = '<svg class="rp-band" viewBox="0 0 794 170" preserveAspectRatio="none" aria-hidden="true"><polygon points="0,0 794,0 794,152 0,94" fill="#1F68DB"/><polygon points="0,0 794,0 794,144 0,86" fill="#1D2741"/></svg>';
   const BRAND = '<div class="rp-brand"><img src="assets/brand/astrea-logo-white.png" alt="Astrea"><div class="slogan">Consult.<br>Manage.<br>Deliver.</div></div>';
+  // aerial pictures already drawn, so a report laid out again (a change of option in the preview) shows them straight away
+  const mapMemo = new Map();
+  const mapImage = (job, w, h, pins, o) => {
+    const k = [job.id, job.latitude, job.longitude, JSON.stringify(job.site_boundary || null), w, h, JSON.stringify(pins || []), o && o.mini ? 1 : 0].join('|');
+    if (!mapMemo.has(k)) {
+      if (mapMemo.size > 80) mapMemo.clear();
+      const p = L.siteMap.image(job, w, h, pins, o).catch(() => null);
+      p.then((src) => { if (!src) mapMemo.delete(k); }); // not had (offline): try again next time
+      mapMemo.set(k, p);
+    }
+    return mapMemo.get(k);
+  };
 
   async function build(jobId) {
     const S = L.store;
@@ -131,7 +143,7 @@
     if (hasSite && RS.site_plan) {
       const where = [job.address, job.suburb, [job.state, job.postcode].filter(Boolean).join(' ')].filter(Boolean).join(', ');
       add('<h2 class="rp-h">1.3.1 Site Plan</h2>' +
-        '<div class="rp-site"><img data-site-plan alt="Aerial view of the site"><span></span></div>' +
+        '<div class="rp-site"><img data-site-plan data-n="' + sitePins.map((q) => q.n).join(',') + '" alt="Aerial view of the site"><span></span></div>' +
         '<p class="rp-center rp-fig">Figure ' + (++figures) + ' – Aerial view of ' + esc(where || 'the site') + '</p>',
         { toc: ['1.3.1'], after: '<div class="rp-note">* ' + (outlined ? 'The site boundary shown in red is indicative only and is not a survey.' : 'The red marker shows the approximate location of the site and is indicative only.') +
           (sitePins.length ? (itemPins ? ' Numbered markers show the approximate location of the photographs of each item.' : ' Numbered markers show the approximate location of each photograph.') : '') + '</div>' });
@@ -266,7 +278,7 @@
             (RS.show_numbers ? (it.photos.length > 1 ? 'Photos ' : 'Photo ') + range(it) : U.plural(it.photos.length, 'photo')) + '</span></div>' +
           '<div class="rp-ibody"><div class="rp-itext"><div class="rp-idef">' + esc(defect(it)) + '</div>' +
             (meta.length ? '<div class="rp-imeta">' + meta.map((m) => '<div><span class="k">' + m[0] + '</span><span class="v">' + m[1] + '</span></div>').join('') + '</div>' : '') + '</div>' +
-            (itemMaps[i].length ? '<div class="rp-imap" style="width:' + MAP_W + 'px;height:' + MAP_H + 'px"><img data-item-map="' + i + '" alt=""><span>Map not available</span></div>' : '') +
+            (itemMaps[i].length ? '<div class="rp-imap" style="width:' + MAP_W + 'px;height:' + MAP_H + 'px"><img data-item-map="' + i + '" data-n="' + itemMaps[i].map((q) => q.n).join(',') + '" alt=""><span>Map not available</span></div>' : '') +
           '</div></div>';
       };
       const cont = (i) => '<div class="rp-ibar cont"><span class="no">Item ' + (i + 1) + '</span><span class="ct">continued</span></div>';
@@ -353,7 +365,7 @@
     const load = async (root) => {
       let missing = false; // the aerial image or the weather couldn't be had
       const siteImg = root.querySelector('img[data-site-plan]');
-      const site = siteImg ? L.siteMap.image(job, 626, 560, sitePins).catch(() => null).then((src) => new Promise((done) => {
+      const site = siteImg ? mapImage(job, 626, 560, sitePins).then((src) => new Promise((done) => {
         const box = siteImg.parentElement;
         if (!src) { box.querySelector('span').textContent = 'Aerial image not available.'; missing = true; done(); return; }
         siteImg.onload = siteImg.onerror = () => { box.classList.add('loaded'); done(); };
@@ -372,7 +384,7 @@
       const mapper = async () => {
         while (next < mapImgs.length) {
           const img = mapImgs[next++], box = img.parentElement;
-          const src = await L.siteMap.image(job, MAP_W, MAP_H, itemMaps[Number(img.getAttribute('data-item-map'))] || [], { mini: true }).catch(() => null);
+          const src = await mapImage(job, MAP_W, MAP_H, itemMaps[Number(img.getAttribute('data-item-map'))] || [], { mini: true });
           if (!src) { box.classList.add('failed'); missing = true; continue; }
           await new Promise((done) => { img.onload = img.onerror = () => { box.classList.add('loaded'); done(); }; img.src = src; });
         }
@@ -417,26 +429,138 @@
 
   L.report = { build };
 
+  // A page without what changes only because other pages moved (its page number, the contents, the schedule's Page column),
+  // so a change of option can tell which pages it really changed
+  const norm = (h) => h.replace(/<div class="rp-foot">[\s\S]*?<\/div>/, '').replace(/<ul class="rp-toc">[\s\S]*?<\/ul>/, '').replace(/<td class="c">\d+<\/td><\/tr>/g, '</tr>');
+  // what a change did: the pages that weren't there before, where the first difference is, how many pages came or went
+  function compare(a, b) {
+    const A = a.map(norm), B = b.map(norm);
+    const had = new Map();
+    A.forEach((h) => had.set(h, (had.get(h) || 0) + 1));
+    const changed = [];
+    B.forEach((h, i) => { const n = had.get(h) || 0; if (n) had.set(h, n - 1); else changed.push(i); });
+    let first = -1;
+    for (let i = 0; i < Math.max(A.length, B.length); i++) if (A[i] !== B[i]) { first = i; break; }
+    return { changed, first: changed.length ? changed[0] : Math.min(first, B.length - 1), delta: b.length - a.length, same: first < 0 };
+  }
+
+  // The report as it will print, with its options beside it (in a column on a computer, above the pages on a narrow screen).
+  // Each change lays the report out again straight away, and the pages it changed are pointed out.
   L.screens.reportPreview = async function (jobId) {
     const S = L.store;
     const job = S.get('jobs', jobId);
     if (!job) { location.replace('#/jobs'); return; }
     document.body.dataset.screen = 'report';
-    const r = await build(jobId);
+    const edit = S.canEditJob(job);
+    let r = await build(jobId);
     const esc = U.esc;
+    const sub = (x) => x.pages.length + ' pages · ' + U.plural(x.photos.length, 'photo') + (x.items ? ' in ' + U.plural(x.items.length, 'item') : '') +
+      (x.signedOff ? '' : ' · draft until it’s finished');
     L.view.innerHTML =
-      '<div class="report-bar"><button class="icon-btn" data-back="#/job/' + jobId + (S.canEditJob(job) ? '/report/photos' : '/report') + '" aria-label="Back">' + UI.icon.back + '</button>' +
-        '<div class="grow"><div class="t1">' + esc(job.job_number) + ' report</div><div class="small muted">' + r.pages.length + ' pages · ' + U.plural(r.photos.length, 'photo') +
-          (r.items ? ' in ' + U.plural(r.items.length, 'item') : '') + (r.signedOff ? '' : ' · draft until it’s finished') + '</div></div>' +
-        (S.canEditJob(job) ? '<button class="btn btn-ghost btn-sm" data-ro>' + UI.icon.sliders + 'Options</button>' : '') +
+      '<div class="report-bar"><button class="icon-btn" data-back="#/job/' + jobId + (edit ? '/report/photos' : '/report') + '" aria-label="Back">' + UI.icon.back + '</button>' +
+        '<div class="grow"><div class="t1">' + esc(job.job_number) + ' report</div><div class="small muted" data-sub>' + sub(r) + '</div></div>' +
         '<button class="btn btn-primary btn-sm" data-print>' + UI.icon.print + 'Print / save PDF</button></div>' +
-      '<div class="pages">' + r.pages.join('') + '</div>';
-
-    const fit = () => { const z = Math.min(1, (window.innerWidth - 24) / 794); U.$('.pages').style.zoom = z; };
+      '<div class="rv' + (edit ? ' with-panel' : '') + '">' + (edit ? '<aside class="rv-panel" aria-label="Report options"></aside>' : '') +
+        '<div class="pages">' + r.pages.join('') + '</div></div>';
+    const bar = U.$('.report-bar'), rv = U.$('.rv'), pagesEl = U.$('.pages');
+    const beside = () => edit && window.matchMedia('(min-width: 1000px)').matches;
+    const fit = () => {
+      rv.style.setProperty('--rb-h', bar.offsetHeight + 'px');
+      pagesEl.style.zoom = Math.min(1, (window.innerWidth - (beside() ? 300 : 0) - 24) / 794);
+    };
     fit(); window.addEventListener('resize', fit);
-    const ready = r.load(U.$('.pages'));
+    let ready = r.load(pagesEl);
     U.$('[data-print]').onclick = async () => { UI.toast('Preparing pages…'); await ready; await U.sleep(250); window.print(); };
-    if (U.$('[data-ro]')) U.$('[data-ro]').onclick = () => L.reportOptions.open(job, { title: 'Report options', ok: 'Update report', onSave: () => L.router.refresh() });
-    return () => window.removeEventListener('resize', fit);
+    if (!edit) return () => window.removeEventListener('resize', fit);
+
+    let token = 0, flashT = 0, last = null, gone = false;
+    const top0 = () => bar.getBoundingClientRect().bottom;
+    const secs = () => pagesEl.children;
+    const inView = (el) => { const b = el.getBoundingClientRect(); return b.bottom > top0() + 40 && b.top < window.innerHeight - 40; };
+    const goTo = (i) => { const el = secs()[i]; if (el) window.scrollTo({ top: window.scrollY + el.getBoundingClientRect().top - top0() - 16, behavior: 'smooth' }); };
+    // the pages a change made glow for a moment, with "Changed" on them
+    const glow = (d, my) => {
+      if (my !== token) return; // laid out again since
+      d.changed.forEach((i) => secs()[i] && secs()[i].classList.add('rv-changed'));
+      clearTimeout(flashT);
+      flashT = setTimeout(() => [...pagesEl.querySelectorAll('.rv-changed')].forEach((el) => el.classList.remove('rv-changed')), 3000);
+    };
+    // go to the first page a change made (or where pages were taken out), then they glow
+    const show = (d, my) => {
+      const to = d.changed.length ? d.changed[0] : d.first;
+      goTo(to);
+      let done = false;
+      const after = (e) => { // e: scrolling stopped (counts only once the page is on screen); none: time's up
+        if (done || (e && !(secs()[to] && inView(secs()[to])))) return;
+        done = true; window.removeEventListener('scrollend', after); glow(d, my);
+      };
+      window.addEventListener('scrollend', after);
+      setTimeout(after, 1400); // browsers without scrollend
+    };
+    const loose = (x) => {
+      const it = x.items && x.items.find((k) => k.loose);
+      return it ? U.plural(it.photos.length, 'photo has', 'photos have') + ' no comment yet, so ' + (it.photos.length > 1 ? 'they print' : 'it prints') + ' as the last item.' : '';
+    };
+    const panelEl = U.$('.rv-panel');
+    const panel = L.reportOptions.panel(job, panelEl, () => relayout());
+    panel.warn(loose(r));
+    panelEl.addEventListener('click', (e) => { if (e.target.closest('[data-show]') && last) show(last, token); });
+
+    // one layout at a time: changes made while it's being laid out are taken in by laying it out again before anything is shown,
+    // so a few quick clicks make one update, compared with the pages that were on screen before them
+    let running = false, again = false;
+    const relayout = async () => {
+      if (running) { again = true; return; }
+      running = true;
+      pagesEl.classList.add('busy');
+      panel.status('Updating the report…');
+      let next, stage, loading;
+      for (;;) {
+        again = false;
+        next = await build(jobId);
+        if (gone) { running = false; return; }
+        if (again) continue;
+        // laid out off screen first, so the photos are in before the pages swap over and nothing flashes empty
+        stage = document.createElement('div');
+        stage.className = 'pages rv-stage';
+        stage.innerHTML = next.pages.join('');
+        document.body.appendChild(stage);
+        loading = next.load(stage);
+        for (let t = 0; t < 40; t++) {
+          if ([...stage.querySelectorAll('img[data-photo-src]')].every((i) => i.getAttribute('src') && i.complete)) break;
+          await U.sleep(25);
+        }
+        if (gone) { stage.remove(); running = false; return; }
+        if (again) { stage.remove(); continue; }
+        break;
+      }
+      running = false;
+      const my = ++token;
+      // the page at the top of the window stays put
+      let at = { i: 0, off: 0 };
+      for (let i = 0; i < secs().length; i++) { const b = secs()[i].getBoundingClientRect(); if (b.bottom > top0() + 1) { at = { i, off: b.top - top0() }; break; } }
+      const d = compare(r.pages, next.pages);
+      pagesEl.replaceChildren(...stage.children);
+      stage.remove();
+      pagesEl.classList.remove('busy');
+      r = next; ready = loading; last = d;
+      const keep = secs()[Math.min(at.i, secs().length - 1)];
+      if (keep) window.scrollBy(0, keep.getBoundingClientRect().top - top0() - at.off);
+      U.$('[data-sub]').textContent = sub(next);
+      panel.warn(loose(next));
+
+      // point out what changed: the changed pages glow; if none of them is on screen, a computer goes to the first (a narrow
+      // screen, with the options above the pages, stays put and offers Show)
+      if (d.same) { panel.status('Nothing changes in this report.'); return; }
+      const nums = L.plans.range(d.changed.map((i) => i + 1)), pg = (n) => (n > 1 ? 'Pages ' : 'Page ');
+      const msg = !d.changed.length ? (d.delta < 0 ? U.plural(-d.delta, 'page') + ' taken out' : 'Pages moved')
+        : d.delta > 0 && d.changed.length <= d.delta ? pg(d.changed.length) + nums + ' added'
+          : pg(d.changed.length) + nums + ' changed' + (d.delta > 0 ? ', ' + U.plural(d.delta, 'more page') : d.delta < 0 ? ', ' + U.plural(-d.delta, 'fewer page') : '');
+      const targets = d.changed.length ? d.changed : [d.first];
+      const seen = targets.some((i) => secs()[i] && inView(secs()[i]));
+      panel.status(msg + '. Now ' + U.plural(next.pages.length, 'page') + '.' + (seen ? '' : ' <button type="button" class="rv-show" data-show>Show</button>'), true);
+      if (seen || !beside()) glow(d, my); else show(d, my);
+    };
+    return () => { window.removeEventListener('resize', fit); gone = true; token++; clearTimeout(flashT); };
   };
 })(window.Lapis);
