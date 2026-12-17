@@ -43,7 +43,7 @@
     const numOf = new Map(photos.map((p, i) => [p.id, i + 1]));
     const itemOf = new Map();
     if (byItem) items.forEach((it, i) => it.photos.forEach((p) => itemOf.set(p.id, i + 1)));
-    // the numbers on the site plan and floor plans: item numbers, or photo numbers
+    // the numbers on the floor plans and each item's small map: item numbers, or photo numbers
     const itemPins = byItem && RS.pins === 'items';
     const pinNo = (p) => (itemPins ? itemOf.get(p.id) : numOf.get(p.id));
     const plans = S.all('floor_plans').filter((f) => f.job_id === jobId).sort(U.byOrder);
@@ -139,19 +139,17 @@
     // long additional notes leave no room, so the comparison goes on the next page instead
     if (sumBlock && !sumHere) add(sumBlock.replace('rp-caps"', 'rp-caps" style="margin-top:0"'));
 
-    // 1.3.1 Site Plan: an aerial picture with the site outlined (from the site box in New project or Details); only once the site is on the map
+    // 1.3.1 Site Plan: an aerial picture with the site outlined (from the site box in New project or Details); only once the site is on the map.
+    // The site only: no markers for where the photos were taken (each item's small map shows those).
     const hasSite = job.latitude != null && job.longitude != null;
     const outlined = hasSite && Array.isArray(job.site_boundary) && job.site_boundary.length >= 3;
     let figures = 0;
-    // photo numbers on the aerial: each photo taken near the site, at the position its camera recorded
-    const sitePins = hasSite ? photos.map((p) => ({ n: pinNo(p), lat: p.latitude, lng: p.longitude })).filter((p) => L.siteMap.near(job, p.lat, p.lng)) : [];
     if (hasSite && RS.site_plan) {
       const where = [job.address, job.suburb, [job.state, job.postcode].filter(Boolean).join(' ')].filter(Boolean).join(', ');
       add('<h2 class="rp-h">1.3.1 Site Plan</h2>' +
-        '<div class="rp-site"><img data-site-plan data-n="' + sitePins.map((q) => q.n).join(',') + '" alt="Aerial view of the site"><span></span></div>' +
+        '<div class="rp-site"><img data-site-plan alt="Aerial view of the site"><span></span></div>' +
         '<p class="rp-center rp-fig">Figure ' + (++figures) + ' – Aerial view of ' + esc(where || 'the site') + '</p>',
-        { toc: ['1.3.1'], after: '<div class="rp-note">* ' + (outlined ? 'The site boundary shown in red is indicative only and is not a survey.' : 'The red marker shows the approximate location of the site and is indicative only.') +
-          (sitePins.length ? (itemPins ? ' Numbered markers show the approximate location of the photographs of each item.' : ' Numbered markers show the approximate location of each photograph.') : '') + '</div>' });
+        { toc: ['1.3.1'], after: '<div class="rp-note">* ' + (outlined ? 'The site boundary shown in red is indicative only and is not a survey.' : 'The red marker shows the approximate location of the site and is indicative only.') + '</div>' });
     }
 
 
@@ -314,7 +312,7 @@
           (showLoc ? '<td>' + esc(short(it.locations, 3)) + '</td>' : '') + (showTags ? '<td>' + esc(it.tags.join(', ')) + '</td>' : '') +
           '<td class="c">' + (RS.show_numbers ? range(it) : it.photos.length) + '</td><td class="c">{{PG' + i + '}}</td></tr>');
         const title = '<h2 class="rp-h">Schedule of Items</h2><p>' + esc('The photographs that follow are grouped into items, one for each defect or condition recorded.' +
-          (itemPins && ((RS.site_plan && sitePins.length) || (RS.floor_plans && plans.length)) ? ' Item numbers match the numbered markers on the site plan and floor plans.' : '')) + '</p>';
+          (itemPins && RS.floor_plans && plans.length ? ' Item numbers match the numbered markers on the floor plans.' : '')) + '</p>';
         const tbl = (rows) => '<table class="rp-table std rp-sched">' + colg + th + rows.join('') + '</table>';
         const m = await measureTable(title, tbl(trs), W);
         const chunks = [];
@@ -380,7 +378,7 @@
     const load = async (root) => {
       let missing = false; // the aerial image or the weather couldn't be had
       const siteImg = root.querySelector('img[data-site-plan]');
-      const site = siteImg ? mapImage(job, 626, 560, sitePins).then((src) => new Promise((done) => {
+      const site = siteImg ? mapImage(job, 626, 560, []).then((src) => new Promise((done) => {
         const box = siteImg.parentElement;
         if (!src) { box.querySelector('span').textContent = 'Aerial image not available.'; missing = true; done(); return; }
         siteImg.onload = siteImg.onerror = () => { box.classList.add('loaded'); done(); };
