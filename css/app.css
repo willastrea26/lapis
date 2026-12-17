@@ -384,22 +384,39 @@ a.pin:hover::after { border-top-color: var(--navy); }
 /* Open project / Add more photos: what each person's zip brings, before it's combined */
 .cmb-intro { margin: 0 0 16px; font-size: 14.5px; }
 .cmb-group + .cmb-group { margin-top: 18px; }
-.cmb-head { display: flex; align-items: baseline; gap: 8px; margin: 0 2px 8px; color: var(--navy); font-size: 14.5px; }
-.cmb-head .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
-.cmb-where { flex: none; font-size: 12px; font-weight: 500; letter-spacing: .06em; text-transform: uppercase; color: var(--blue); }
+/* the project: a blue strip with its zips under it */
+.cmb-head { padding: 12px 16px; border-radius: var(--radius) var(--radius) 0 0; background: var(--blue); color: #fff; font-size: 14.5px; }
+.cmb-headrow { display: flex; align-items: center; gap: 10px; }
+.cmb-head b { font-size: 17px; font-weight: 500; }
+.cmb-head .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: rgba(255,255,255,.85); }
+.cmb-where { flex: none; padding: 3px 9px; border-radius: 99px; background: #fff; color: var(--blue-dark); font-size: 11.5px; font-weight: 500; letter-spacing: .06em; text-transform: uppercase; }
+.cmb-head + .list { border-top: 0; border-radius: 0 0 var(--radius) var(--radius); }
 .cmb-group .list-item { align-items: flex-start; }
 .cmb-warn { display: flex; gap: 6px; align-items: flex-start; margin-top: 6px; font-size: 13.5px; color: var(--amber-ink); }
 .cmb-warn .ic { flex: none; width: 16px; height: 16px; margin-top: 1px; }
 .cmb-group > .cmb-warn { margin: 8px 2px 0; }
 .cmb-bad { margin: 14px 2px 0; }
-/* a project opened from more than one zip: tick the setup to use */
-.cmb-hint { margin: -2px 2px 8px; }
+/* a project opened from more than one zip: tick the setup to use (the boxes pulse until one is) */
+.cmb-hint { margin: 6px 0 0; font-size: 13.5px; color: rgba(255,255,255,.9); }
+.cmb-group button.cmb-row { padding: 14px 16px 14px 14px; }
+.cmb-tick { flex: none; width: 28px; height: 28px; margin-top: 1px; border-radius: 8px; display: grid; place-items: center; border: 2px solid var(--blue); background: #fff; transition: background .15s, box-shadow .15s; }
+.cmb-tick .ic { width: 17px; height: 17px; stroke-width: 2.6; color: #fff; opacity: 0; }
+.cmb-picks.waiting .cmb-tick { animation: live 1.6s ease-out infinite; }
+.cmb-row:hover .cmb-tick { background: var(--blue-50); }
+.cmb-group .cmb-row.on { background: var(--blue-50); box-shadow: inset 4px 0 0 var(--blue); }
+.cmb-row.on .cmb-tick { background: var(--blue); box-shadow: 0 0 0 4px rgba(31,104,219,.18); }
+.cmb-row.on .cmb-tick .ic { opacity: 1; }
+.cmb-name { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.cmb-use { flex: none; font-size: 13px; font-weight: 500; color: var(--blue); white-space: nowrap; }
+.cmb-row.on .cmb-use { color: var(--navy); }
+@media (max-width: 480px) { .cmb-use { display: none; } }
 /* the photos the project gets: a mint laser from each zip lands on the total (the new-project wizard's laser: glow, a white pulse
-   running down it, a ping where it lands). It fires once as the sheet opens (.still: drawn again after a tick, no firing) */
-.cmb-funnel { margin: 14px 0 0; text-align: center; }
+   running down it, a ping where it lands), on a light blue panel. It fires once as the sheet opens (.still: drawn again after a
+   tick, no firing) */
+.cmb-funnel { margin: 14px 0 0; padding: 14px 10px 14px; border-radius: var(--radius); background: var(--blue-50); text-align: center; }
 .cmb-tops { position: relative; height: 22px; }
-.cmb-top { position: absolute; top: 0; transform: translateX(-50%); padding: 2px 9px; border-radius: 99px; background: rgba(0,237,181,.16); color: var(--green-ink);
-  font-size: 12px; font-weight: 500; line-height: 18px; white-space: nowrap; animation: fadein .3s calc(var(--k) * .12s) both; }
+.cmb-top { position: absolute; top: 0; transform: translateX(-50%); padding: 2px 10px; border-radius: 99px; background: var(--blue); color: #fff;
+  font-size: 12px; font-weight: 500; line-height: 18px; white-space: nowrap; box-shadow: 0 4px 10px -4px rgba(31,104,219,.6); animation: fadein .3s calc(var(--k) * .12s) both; }
 .cmb-beams { display: block; width: 100%; height: auto; overflow: visible; filter: drop-shadow(0 0 4px rgba(0,237,181,.75)); }
 .cmb-beam, .cmb-pulse { fill: none; stroke-width: 3; stroke-linecap: round; }
 .cmb-beam { stroke: var(--green); stroke-dasharray: 1; stroke-dashoffset: 0; animation: cmb-fire .7s cubic-bezier(.3,.7,.2,1) calc(.15s + var(--k) * .12s) both; }
@@ -416,12 +433,6 @@ a.pin:hover::after { border-top-color: var(--navy); }
 @keyframes cmb-run { from { stroke-dashoffset: .1; } to { stroke-dashoffset: -1; } }
 @keyframes cmb-pop { from { opacity: 0; transform: scale(.55); } }
 @keyframes cmb-ping { 0%, 70% { opacity: 0; transform: scale(1); } 73% { opacity: .9; } 100% { opacity: 0; transform: scale(1.14, 1.5); } }
-.cmb-tick { flex: none; width: 24px; height: 24px; margin-top: 1px; border-radius: 50%; display: grid; place-items: center; border: 2px solid var(--blue-100); background: #fff; }
-.cmb-tick .ic { width: 14px; height: 14px; color: #fff; opacity: 0; }
-.cmb-group .cmb-row.on { background: var(--blue-50); }
-.cmb-row.on .cmb-tick { border-color: var(--blue); background: var(--blue); }
-.cmb-row.on .cmb-tick .ic { opacity: 1; }
-.cmb-row:hover .cmb-tick { border-color: var(--blue); }
 .cmb-row .meta { display: block; }
 .cmb-setup { margin-top: 2px; }
 .cmb-acts { margin-top: 20px; }

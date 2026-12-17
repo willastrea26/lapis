@@ -568,20 +568,26 @@
         return U.plural(s.photos, z.how === 'same' ? 'new photo' : 'photo') + (s.kept ? ' · ' + s.kept + ' already here' : '') +
           (s.joined.length ? ' · ' + names(s.joined) + ' joined' : '') + (s.added.length ? ' · ' + names(s.added) + ' new' : '');
       };
-      const head = (g) => {
+      // the project, on a blue strip over its zips (hint: what to do, under it)
+      const head = (g, hint) => {
         const j = g.job || (g.setup || g.zips[0]).d.job;
-        return '<div class="cmb-head"><b>' + U.esc(j.job_number) + '</b><span class="grow">' + U.esc(j.title || [j.address, j.suburb].filter(Boolean).join(', ')) + '</span>' +
-          '<span class="cmb-where">' + (g.job ? (g.job.archived_at ? 'Archived here' : 'On this computer') : 'New here') + '</span></div>';
+        return '<div class="cmb-head"><div class="cmb-headrow"><b>' + U.esc(j.job_number) + '</b><span class="grow">' + U.esc(j.title || [j.address, j.suburb].filter(Boolean).join(', ')) + '</span>' +
+          '<span class="cmb-where">' + (g.job ? (g.job.archived_at ? 'Archived here' : 'On this computer') : 'New here') + '</span></div>' +
+          (hint ? '<p class="cmb-hint">' + U.esc(hint) + '</p>' : '') + '</div>';
       };
       const warn = (t) => '<div class="cmb-warn">' + UI.icon.info + '<span>' + U.esc(t) + '</span></div>';
       // a zip to tick: who shared it and when, its photos (they all come in, whichever's ticked), and its setup where they differ
       const tickRow = (z, g, diff) => {
         const on = lead.has(z);
-        const text = (z.d.exported_at ? 'Shared ' + U.fmtDateTime(z.d.exported_at) + ' · ' : '') + counts(z.d);
+        const at = z.d.exported_at && new Date(z.d.exported_at);
+        const when = at ? at.toLocaleDateString('en-AU', at.getFullYear() === new Date().getFullYear() ? { day: 'numeric', month: 'short' } : { day: 'numeric', month: 'short', year: 'numeric' }) +
+          ', ' + at.toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit' }) : '';
+        const text = (when ? 'Shared ' + when + ' · ' : '') + counts(z.d);
         const setup = diff.map(([label, f]) => { const v = clip(norm(f(z.d.job, z.d))) || 'none'; return label ? label + ': ' + v : v; })
           .filter((t) => t !== 'Inspected by: ' + z.who); // (it's who shared it, the name above)
         return '<button type="button" class="list-item cmb-row' + (on ? ' on' : '') + '" role="radio" aria-checked="' + on + '" data-lead="' + sources.indexOf(z) + '">' +
-          '<span class="cmb-tick">' + UI.icon.check + '</span><span class="grow"><span class="title">' + U.esc(z.who) + '</span>' +
+          '<span class="cmb-tick">' + UI.icon.check + '</span><span class="grow">' +
+          '<span class="cmb-name"><span class="title">' + U.esc(z.who) + '</span><span class="cmb-use">' + (on ? 'Using this setup' : 'Use this setup') + '</span></span>' +
           '<span class="meta">' + U.esc(text) + '</span>' +
           (setup.length ? '<span class="meta cmb-setup">' + U.esc(setup.join(' · ')) + '</span>' : '') +
           '</span></button>';
@@ -595,9 +601,9 @@
         }
         const diff = SETUP.filter(([, f]) => new Set(g.zips.map((z) => norm(f(z.d.job, z.d)))).size > 1);
         const same = diff.length ? '.' : g.zips.length === 2 ? ', and both are the same.' : ', and they’re all the same.';
-        return '<section class="cmb-group">' + head(g) +
-          '<p class="small muted cmb-hint">Tick the setup to use. It’s just for the project’s details' + same + '</p>' +
-          '<div class="list" role="radiogroup" aria-label="The setup to use">' + inOrder(g.zips).map((z) => tickRow(z, g, diff)).join('') + '</div>' +
+        // (waiting: until one's ticked, the boxes pulse)
+        return '<section class="cmb-group">' + head(g, 'Tick the setup to use. It’s just for the project’s details' + same) +
+          '<div class="list cmb-picks' + (ticked(g) ? '' : ' waiting') + '" role="radiogroup" aria-label="The setup to use">' + inOrder(g.zips).map((z) => tickRow(z, g, diff)).join('') + '</div>' +
           funnel(g) + '</section>';
       };
       // What the project gets, drawn as the new-project wizard's laser: a mint beam from each zip (left to right as the zips are
