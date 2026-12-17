@@ -547,7 +547,7 @@
   function summarySheet(sources, into, bad, first) {
     const SEND = L.send;
     return new Promise((resolve) => {
-      let done = false, groups = first;
+      let done = false, groups = first, drawn = false;
       const lead = new Set(); // the ticked zips
       const choose = (g) => !g.job && g.zips.length > 1;
       const ticked = (g) => g.zips.some((z) => lead.has(z));
@@ -594,20 +594,41 @@
             (g.job && g.job.archived_at && g.zips.some((z) => z.sum.photos) ? warn('It’s archived. New photos bring it back to Projects' + (g.job.status === 'issued' ? ' for review.' : '.')) : '') + '</section>';
         }
         const diff = SETUP.filter(([, f]) => new Set(g.zips.map((z) => norm(f(z.d.job, z.d)))).size > 1);
-        const both = g.zips.length === 2;
+        const same = diff.length ? '.' : g.zips.length === 2 ? ', and both are the same.' : ', and they’re all the same.';
         return '<section class="cmb-group">' + head(g) +
-          '<p class="small muted cmb-hint">Tick the setup to use. It’s just for the project’s details.</p>' +
+          '<p class="small muted cmb-hint">Tick the setup to use. It’s just for the project’s details' + same + '</p>' +
           '<div class="list" role="radiogroup" aria-label="The setup to use">' + inOrder(g.zips).map((z) => tickRow(z, g, diff)).join('') + '</div>' +
-          '<p class="small cmb-total">' + U.esc((diff.length ? '' : (both ? 'Both setups are the same. ' : 'The setups are all the same. ')) + total(g)) + '</p></section>';
+          funnel(g) + '</section>';
       };
-      // what the project gets: every photo from every zip, one that's in more than one zip once (as last shared)
-      const total = (g) => {
+      // What the project gets, drawn as the new-project wizard's laser: a mint beam from each zip (left to right as the zips are
+      // listed, each with its photos) lands on the total: every photo from every zip, one that's in more than one zip once (as last
+      // shared). It fires when the sheet opens; ticking a setup draws it again without the firing (drawn).
+      const funnel = (g) => {
+        const zs = inOrder(g.zips), N = zs.length, W = 400, H = 64, mid = W / 2;
         const all = new Set(), twice = new Set();
-        g.zips.forEach((z) => (z.d.photos || []).forEach((p) => (all.has(p.id) ? twice.add(p.id) : all.add(p.id))));
-        const n = all.size, k = twice.size, both = g.zips.length === 2, from = both ? 'both zips' : 'the ' + g.zips.length + ' zips';
-        if (!k) return 'All ' + U.plural(n, 'photo') + ' from ' + from + ' come in.';
-        if (k === n && both) return 'Both zips have the same ' + U.plural(n, 'photo') + ': ' + (n === 1 ? 'it comes' : 'they come') + ' in once.';
-        return 'All ' + U.plural(n, 'photo') + ' from ' + from + ' come in. ' + k + (k === 1 ? ' is' : ' are') + ' in ' + (both ? 'both' : 'more than one') + ', and ' + (k === 1 ? 'comes' : 'come') + ' in once.';
+        zs.forEach((z) => (z.d.photos || []).forEach((p) => (all.has(p.id) ? twice.add(p.id) : all.add(p.id))));
+        const n = all.size, k = twice.size, both = N === 2;
+        const sub = !k ? 'Every photo from ' + (both ? 'both zips' : 'the ' + N + ' zips') + '.'
+          : k === n && both ? 'Both zips have the same ' + U.plural(n, 'photo') + ', so each comes in once.'
+          : k + (k === 1 ? ' is' : ' are') + ' in ' + (both ? 'both zips' : 'more than one zip') + ', so ' + (k === 1 ? 'it comes' : 'they come') + ' in once.';
+        // a beam's label: the person (when they differ) and the time it was shared (when someone shared more than once), and its photos
+        const who = zs.map((z) => z.who);
+        const when = (x) => new Date(x).toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit' });
+        const label = (z) => {
+          const pre = [new Set(who).size > 1 ? z.who.split(/\s+/)[0] : '', who.filter((w) => w === z.who).length > 1 && z.d.exported_at ? when(z.d.exported_at) : ''].filter(Boolean).join(' ');
+          return (pre ? pre + ' · ' : '') + (z.d.photos || []).length;
+        };
+        const xs = zs.map((z, i) => (N === 1 ? mid : W * (0.2 + (0.6 * i) / (N - 1))));
+        const beam = (x, i) => {
+          const d = 'M' + x + ' 3C' + x + ' ' + H * 0.55 + ' ' + mid + ' ' + H * 0.4 + ' ' + mid + ' ' + H;
+          return '<path class="cmb-beam" pathLength="1" d="' + d + '" style="--k:' + i + '"/><path class="cmb-pulse" pathLength="1" d="' + d + '" style="--k:' + i + '"/>' +
+            '<circle class="cmb-dot" cx="' + x + '" cy="3" r="3.5" style="--k:' + i + '"/>';
+        };
+        return '<div class="cmb-funnel' + (drawn ? ' still' : '') + '">' +
+          '<div class="cmb-tops">' + zs.map((z, i) => '<span class="cmb-top" style="left:' + (xs[i] / W) * 100 + '%;--k:' + i + '">' + U.esc(label(z)) + '</span>').join('') + '</div>' +
+          '<svg class="cmb-beams" viewBox="0 0 ' + W + ' ' + H + '" aria-hidden="true">' + xs.map(beam).join('') + '</svg>' +
+          '<div class="cmb-sum"><b data-n="' + n + '">' + n + '</b><span>' + (n === 1 ? 'photo comes in' : 'photos come in') + '</span></div>' +
+          '<p class="small muted cmb-sub">' + U.esc(sub) + '</p></div>';
       };
       const html = () => {
         const shown = groups.slice().sort((a, b) => Math.min(...a.zips.map((z) => at.get(z))) - Math.min(...b.zips.map((z) => at.get(z))));
@@ -618,6 +639,19 @@
             '<button type="button" class="btn btn-primary" data-yes' + (ready() ? '' : ' disabled') + '>' + (combining() ? 'Combine' : groups.some((g) => !g.job) ? 'Open' : 'Add photos') + '</button></div>';
       };
       const s = UI.sheet({ title, body: html(), onClose: () => { if (!done) resolve(null); } });
+      drawn = true;
+      // the total counts up as the beams land (from when it pops in)
+      if (!UI.still()) s.el.querySelectorAll('.cmb-sum').forEach((sum) => {
+        const b = sum.querySelector('b'), n = +b.getAttribute('data-n');
+        let going = false;
+        sum.addEventListener('animationstart', (e) => {
+          if (e.animationName !== 'cmb-pop' || going) return;
+          going = true;
+          const t0 = performance.now();
+          const step = (t) => { const f = Math.min(1, Math.max(0, (t - t0) / 800)); b.textContent = Math.round(n * (1 - Math.pow(1 - f, 3))); if (f < 1 && b.isConnected) requestAnimationFrame(step); };
+          b.textContent = '0'; requestAnimationFrame(step);
+        });
+      });
       const pick = (act) => { done = true; s.close(); resolve(act ? { act, groups } : null); };
       s.el.addEventListener('click', (e) => {
         const row = e.target.closest('[data-lead]');
