@@ -2,6 +2,8 @@
 (function (L) {
   'use strict';
   const U = L.U, UI = L.UI;
+  const VP = document.querySelector('meta[name="viewport"]'), VP_NORMAL = VP ? VP.getAttribute('content') : null;
+  const noZoom = (e) => e.preventDefault();
 
   L.screens.camera = function (jobId) {
     const S = L.store;
@@ -9,6 +11,12 @@
     if (!job) { location.replace('#/jobs'); return; }
     if (!S.canEditJob(job)) { location.replace('#/job/' + jobId); return; }
     document.body.dataset.screen = 'camera';
+    // The page doesn't zoom while photos are being taken: on the iPad a quick second tap on the shutter (a double tap), or a finger
+    // brushing the screen (a pinch), zoomed the whole page in. It's held at its normal size (any zoom already there goes) until the
+    // camera closes. Double tap and pinch are also off in css/app.css (touch-action, body[data-screen="camera"]).
+    if (VP) VP.setAttribute('content', 'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover');
+    document.addEventListener('gesturestart', noZoom, { passive: false }); // Safari's pinch
+    document.addEventListener('gesturechange', noZoom, { passive: false });
 
     const key = 'lapis.loc.' + jobId;
     let locId = sessionStorage.getItem(key);
@@ -318,6 +326,9 @@
 
     return () => {
       document.removeEventListener('keydown', onKey);
+      document.removeEventListener('gesturestart', noZoom); // zooming works again everywhere else
+      document.removeEventListener('gesturechange', noZoom);
+      if (VP && VP_NORMAL !== null) VP.setAttribute('content', VP_NORMAL);
       if (stream) stream.getTracks().forEach((t) => t.stop());
       if (watchId !== null && navigator.geolocation) navigator.geolocation.clearWatch(watchId);
       // closed straight after a shot, before the position came: one last try for those photos
