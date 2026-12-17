@@ -117,13 +117,17 @@
   S.canArchive = () => S.can('edit'); // the person who reviews the report finishes and archives it (and can reopen it)
   S.locations = (jobId) => S.all('locations').filter((l) => l.job_id === jobId).sort(U.byOrder);
   S.photos = (jobId) => S.all('photos').filter((p) => p.job_id === jobId).sort((a, b) => String(a.taken_at).localeCompare(String(b.taken_at)));
+  // the report's photo order: location by location (the Locations tab's order), and within a location each person's photos
+  // together in the order they took them, whoever started there first going first (two people's photos combined into one project
+  // don't interleave; with one person it's simply the order they were taken)
   S.reportOrder = (jobId) => {
     const order = new Map(S.locations(jobId).map((l, i) => [l.id, i]));
-    return S.photos(jobId).slice().sort((a, b) => {
-      const oa = order.has(a.location_id) ? order.get(a.location_id) : 9999;
-      const ob = order.has(b.location_id) ? order.get(b.location_id) : 9999;
-      return oa - ob || String(a.taken_at).localeCompare(String(b.taken_at));
-    });
+    const photos = S.photos(jobId); // in the order they were taken
+    const run = (p) => (p.location_id || '') + '|' + (p.created_by || '');
+    const first = new Map();
+    photos.forEach((p, i) => { if (!first.has(run(p))) first.set(run(p), i); });
+    const at = (p) => (order.has(p.location_id) ? order.get(p.location_id) : 9999);
+    return photos.slice().sort((a, b) => at(a) - at(b) || first.get(run(a)) - first.get(run(b)) || String(a.taken_at).localeCompare(String(b.taken_at)));
   };
   S.stats = (jobId) => {
     const ps = S.photos(jobId);

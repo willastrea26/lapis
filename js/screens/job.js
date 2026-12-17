@@ -301,36 +301,36 @@
     if (tab === 'report') return renderReport(job, el);
   };
 
-  // ---------- Add more photos (computer): the iPad shared the job again; drop in the new zip, or the folder it unzips to ----------
-  // Only photos not here yet are added (js/send.js, SEND.addNew); the ones here keep the comments and changes made on this computer.
+  // ---------- Add more photos (computer): a zip for this project; drop in the zip, or the folder it unzips to ----------
+  // The project's own iPad sharing it again, or another person's copy of it (the same project number, combined in: it says what
+  // it brings first). Only photos not here yet are added; the ones here keep the comments and changes made on this computer.
   function addMorePhotos(job) {
     const SEND = L.send;
     const s = UI.sheet({ title: 'Add more photos to ' + job.job_number,
-      body: '<p class="small muted add-more-intro">Share everything again on the iPad, then drop the new zip here, or the folder it unzips to. ' +
+      body: '<p class="small muted add-more-intro">Drop in a zip an iPad shared for ' + U.esc(job.job_number) + ', or the folder it unzips to: this project shared again, or another person’s copy of it. ' +
           'Only photos that aren’t here yet are added. The ones already here keep your comments and changes.</p>' +
         '<label class="plan-drop" data-drop><input type="file" accept=".zip,application/zip,application/x-zip-compressed" hidden data-zip>' + UI.icon.folder +
           '<span class="dz-mouse"><b>Choose the zip</b> or drag the zip or folder here</span><span class="dz-touch"><b>Choose the zip</b></span>' +
-          '<span class="small muted">' + U.esc(SEND.zipName(job)) + '</span></label>' +
+          '<span class="small muted">' + U.esc(SEND.folderName(job)) + ' … .zip</span></label>' +
         '<p class="small muted add-more-alt" data-alt>Unzipped it? <label class="link-btn">Choose the folder<input type="file" webkitdirectory hidden data-dir></label></p>' +
         '<div class="pdf-progress" hidden data-prog><span class="bar"><i style="width:0%"></i></span><p class="small muted" data-msg>Reading it…</p></div>' });
     const q = (sel) => s.el.querySelector(sel);
     const busy = (on) => { q('[data-drop]').hidden = on; q('[data-alt]').hidden = on; q('[data-prog]').hidden = !on; };
-    const run = async (read) => {
+    const run = async (read, name) => {
       busy(true);
-      const bar = q('.bar i'), msg = q('[data-msg]');
       try {
-        const r = await SEND.addNew(job, await read(), (t, f) => { msg.textContent = t; if (f != null) bar.style.width = Math.round(f * 100) + '%'; });
+        const all = await read();
+        const src = { name, all, d: await SEND.dataOf(all) };
+        SEND.arrange([src], job); // says so here if it's another project
         s.close();
-        UI.toast(r.added ? U.plural(r.added, 'new photo') + ' added' + (r.kept ? ', ' + r.kept + ' already here left as they were' : '')
-          : 'Nothing new: ' + (r.kept === 1 ? 'the photo in it is' : 'all ' + r.kept + ' photos in it are') + ' already here');
-        L.router.refresh();
+        await L.screens.bringIn([src], job);
       } catch (e) {
         console.warn('Add more photos', e);
         busy(false); UI.toast(e.message || 'Couldn’t read that');
       }
     };
-    q('[data-zip]').addEventListener('change', (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) run(() => L.zip.read(f)); });
-    q('[data-dir]').addEventListener('change', (e) => { const fs = Array.from(e.target.files || []); e.target.value = ''; if (fs.length) run(async () => SEND.fromFiles(fs)); });
+    q('[data-zip]').addEventListener('change', (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) run(() => L.zip.read(f), f.name); });
+    q('[data-dir]').addEventListener('change', (e) => { const fs = Array.from(e.target.files || []); e.target.value = ''; if (fs.length) run(async () => SEND.fromFiles(fs), null); });
     // drag and drop: a zip, or a folder (read before the drop is over, while the browser still lets go of it)
     const z = q('[data-drop]'), back = s.el.closest('.sheet-backdrop');
     ['dragenter', 'dragover'].forEach((ev) => back.addEventListener(ev, (e) => { e.preventDefault(); z.classList.toggle('over', z.contains(e.target)); }));
@@ -340,8 +340,8 @@
       const dt = e.dataTransfer; if (!dt) return;
       const dir = Array.from(dt.items || []).map((i) => (i.webkitGetAsEntry ? i.webkitGetAsEntry() : null)).find((x) => x && x.isDirectory);
       const zip = Array.from(dt.files || []).find((f) => /\.zip$/i.test(f.name));
-      if (dir) run(() => SEND.readDir(dir));
-      else if (zip) run(() => L.zip.read(zip));
+      if (dir) run(() => SEND.readDir(dir), null);
+      else if (zip) run(() => L.zip.read(zip), zip.name);
       else UI.toast('Drop the zip from the iPad, or the folder it unzips to');
     });
   }
@@ -532,7 +532,14 @@
       if (ren) {
         const l = S2.get('locations', ren.getAttribute('data-ren'));
         const name = await UI.prompt('Rename location', 'Name', l.name, 'Save');
-        if (name) { l.name = name; await S2.save('locations', l); draw(); }
+        if (!name || name === l.name) return;
+        // the name of another location here (two people's names for one place): join them, or keep both
+        const k = (x) => String(x).trim().replace(/\s+/g, ' ').toLowerCase();
+        const same = S2.locations(job.id).find((x) => x.id !== l.id && k(x.name) === k(name));
+        const ans = same ? await joinOrKeep(l, same, S2.photos(job.id).filter((p) => p.location_id === l.id).length) : 'keep';
+        if (!ans) return;
+        if (ans === 'join') { await joinLocation(job, l, same); UI.toast('“' + l.name + '” joined into “' + same.name + '”'); draw(); return; }
+        l.name = name; await S2.save('locations', l); draw();
       }
       if (del) {
         const l = S2.get('locations', del.getAttribute('data-del'));
@@ -543,6 +550,29 @@
       }
       if (e.target.closest('[data-add]')) addLocationSheet(job, draw);
     });
+  }
+
+  // a location renamed to another one's name: join them (its photos move into the other), or keep both. Resolves to 'join', 'keep' or null.
+  const joinOrKeep = (from, into, n) => new Promise((resolve) => {
+    let done = false;
+    const s = UI.sheet({ title: 'Join with “' + into.name + '”?',
+      body: '<p class="muted" style="margin:0 0 16px">There’s already a location called “' + U.esc(into.name) + '”. Join them and ' +
+        (n ? U.plural(n, 'photo') + ' in “' + U.esc(from.name) + '” move into it' : '“' + U.esc(from.name) + '” goes into it') + ', or keep both with the same name.</p>' +
+        '<div class="row"><button type="button" class="btn btn-ghost" data-keep style="flex:1">Keep both</button><button type="button" class="btn btn-primary" data-join style="flex:1">Join</button></div>',
+      onClose: () => { if (!done) resolve(null); } });
+    const pick = (v) => { done = true; s.close(); resolve(v); };
+    s.el.querySelector('[data-join]').onclick = () => pick('join');
+    s.el.querySelector('[data-keep]').onclick = () => pick('keep');
+  });
+  // one location into another: its photos (and before photos) move into it and it's removed. job.same_as remembers the join, so
+  // that location's photos in a later zip from the iPad go into the joined one too.
+  async function joinLocation(job, from, into) {
+    const S = L.store;
+    for (const p of S.photos(job.id).filter((x) => x.location_id === from.id)) { p.location_id = into.id; await S.save('photos', p); }
+    if (L.before.list(job).some((b) => b.location_id === from.id)) job.before = L.before.list(job).map((b) => (b.location_id === from.id ? Object.assign({}, b, { location_id: into.id }) : b));
+    job.same_as = Object.assign({}, job.same_as, { [from.id]: into.id });
+    await S.save('jobs', job);
+    await S.remove('locations', from.id);
   }
 
   function addLocationSheet(job, after) {
@@ -596,6 +626,12 @@
       '<div class="label-caps form-section">Site</div><div class="smap-mount"></div>' +
       '<div class="label-caps form-section">People</div>' +
       '<label class="field"><span>Inspected by</span>' + who('surveyor_id', job.surveyor_id) + '</label>' +
+      // the others who inspected it (their zips were combined into this project); the report names everyone
+      (() => {
+        const extra = (job.inspector_ids || []).filter((id) => id !== job.surveyor_id).map((id) => S.profile(id)).filter(Boolean);
+        return extra.length ? '<div class="also-by"><span class="small muted">With</span>' + extra.map((p) => '<span class="also-chip">' + U.esc(p.full_name) +
+          (S.canEditJob(job) ? '<button type="button" data-unby="' + U.esc(p.id) + '" aria-label="Take ' + U.esc(p.full_name) + ' off the report">' + UI.icon.close + '</button>' : '') + '</span>').join('') + '</div>' : '';
+      })() +
       '<label class="field"><span>Report by</span>' + who('report_by_id', job.report_by_id) + '</label>' +
       '<div class="label-caps form-section">Survey</div>' +
       '<label class="field"><span>Pre- or post-construction</span><select name="report_kind"' + dis + '><option value="pre_construction"' + (job.report_kind !== 'post_construction' ? ' selected' : '') + '>Pre-construction</option><option value="post_construction"' + (job.report_kind === 'post_construction' ? ' selected' : '') + '>Post-construction</option></select></label>' +
@@ -639,6 +675,11 @@
     };
     form.addEventListener('input', save);
     form.addEventListener('change', save);
+    form.addEventListener('click', async (e) => { // take someone off the "Inspected by" list
+      const b = e.target.closest('[data-unby]'); if (!b) return;
+      job.inspector_ids = (job.inspector_ids || []).filter((id) => id !== b.getAttribute('data-unby'));
+      await S.save('jobs', job); L.router.refresh();
+    });
     const preRow = form.querySelector('[data-pre-row]');
     form.report_kind.addEventListener('change', () => { preRow.hidden = form.report_kind.value !== 'post_construction'; });
     preRow.addEventListener('click', async (e) => {

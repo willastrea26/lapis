@@ -32,7 +32,7 @@
     const st = S.stats(j.id);
     const pct = st.total ? Math.round((st.done / st.total) * 100) : 0;
     const cover = S.reportOrder(j.id)[0];
-    const team = [S.profile(j.surveyor_id), S.profile(j.approver_id)].filter((p, k, a) => p && a.findIndex((x) => x && x.id === p.id) === k);
+    const team = [j.surveyor_id].concat(j.inspector_ids || [], [j.approver_id]).map((id) => S.profile(id)).filter((p, k, a) => p && a.findIndex((x) => x && x.id === p.id) === k);
     return '<a class="jt-row' + (animate ? ' anim-in' : '') + '" style="--i:' + (Math.min(i, 10) + 4) + '" href="#/job/' + j.id + '">' +
       '<span class="jt-thumb">' + (cover ? '<img data-photo-src="' + cover.id + '" data-variant="original" alt="">' : UI.artSheen(UI.artFor(j.id), 'jt-art')) + '</span>' +
       '<span class="jt-main"><span class="jt-no">' + U.esc(j.job_number) + ' · ' + KIND(j) + '</span>' +
@@ -56,7 +56,7 @@
     if (!FILTERS.some((f) => f[0] === filter)) filter = 'all';
     let q = '';
     const all = S.jobs();
-    const mine = (j) => [j.surveyor_id, j.report_by_id, j.approver_id].includes(me.id);
+    const mine = (j) => [j.surveyor_id, j.report_by_id, j.approver_id].concat(j.inspector_ids || []).includes(me.id);
     const count = (list) => all.filter((j) => list.includes(j.status)).length;
     const month = U.todayISO().slice(0, 7);
     const archived = S.archivedJobs();
@@ -425,26 +425,139 @@
     });
   }
 
-  // ---------- Open project: the zip a job was shared as from the iPad (usually from the Dropbox folder) ----------
+  // ---------- Open project: the zips the iPads shared (usually from the Dropbox folder), one or several at once ----------
   L.screens.openProject = function () {
     const inp = document.createElement('input');
-    inp.type = 'file'; inp.accept = '.zip,application/zip,application/x-zip-compressed';
-    inp.onchange = async () => {
-      const file = inp.files && inp.files[0];
-      if (!file) return;
-      const s = UI.sheet({ title: 'Opening ' + file.name, body: '<div class="pdf-progress"><span class="bar"><i style="width:0%"></i></span><p class="small muted" data-msg>Reading the zip…</p></div>' });
-      const bar = s.el.querySelector('.bar i'), msg = s.el.querySelector('[data-msg]');
-      try {
-        const job = await L.send.openZip(file, (t, f) => { msg.textContent = t; if (f != null) bar.style.width = Math.round(f * 100) + '%'; });
-        s.close();
-        if (!job) return; // they chose to keep the copy already here
-        UI.toast(job.job_number + ' opened');
-        location.hash = '#/job/' + job.id;
-      } catch (e) {
-        console.warn('Open project', e);
-        s.close(); UI.toast(e.message || 'Couldn’t open that file');
-      }
-    };
+    inp.type = 'file'; inp.multiple = true; inp.accept = '.zip,application/zip,application/x-zip-compressed';
+    inp.onchange = () => { const files = Array.from(inp.files || []); if (files.length) L.screens.openZips(files); };
     inp.click();
   };
+  const progress = (text) => '<div class="pdf-progress"><span class="bar"><i style="width:0%"></i></span><p class="small muted" data-msg>' + U.esc(text) + '</p></div>';
+  // each zip's job data first (quick, without the photos), then bringIn says what each brings and brings them in
+  L.screens.openZips = async function (files) {
+    const s = UI.sheet({ title: files.length > 1 ? 'Opening ' + files.length + ' zips' : 'Opening ' + files[0].name, body: progress('Reading the zip…') });
+    const bar = s.el.querySelector('.bar i'), msg = s.el.querySelector('[data-msg]');
+    const sources = [], bad = [];
+    let why = '';
+    for (let i = 0; i < files.length; i++) {
+      msg.textContent = 'Reading ' + files[i].name; bar.style.width = Math.round(((i + 1) / files.length) * 100) + '%';
+      try { sources.push({ name: files[i].name, file: files[i], d: await L.send.peek(files[i]) }); } catch (e) { console.warn('Open project', e); bad.push(files[i].name); why = e.message; }
+    }
+    s.close();
+    if (!sources.length) { UI.toast(files.length > 1 ? 'None of those is a Lapis project. Open the zips made by Send to office.' : why || 'Couldn’t open that file'); return; }
+    await L.screens.bringIn(sources, null, bad);
+  };
+
+  // ---------- bringing in what the iPads shared: Open project, and Add more photos on a project's Photos tab ----------
+  // Each zip goes to its project: the project's own zip shared again (just the photos not here yet come in), another person's copy
+  // of a project here (the same project number: combined into it), or a project new here (several zips of it: the first opens it
+  // and the rest are combined in). Nothing here is replaced. Unless it's simply one new project, or more of a project's own photos,
+  // it first says what each zip brings; Keep separate opens other people's copies as projects of their own instead.
+  // sources: [{ name, d, file (a zip) or all (its files) }]; into: the project they go into (Add more photos); bad: zips left out.
+  L.screens.bringIn = async function (sources, into, bad) {
+    const SEND = L.send;
+    let groups;
+    try { groups = SEND.arrange(sources, into); } catch (e) { UI.toast(e.message); return; }
+    const combining = groups.some((g) => g.zips.some((z) => z.how === 'combine'));
+    const plain = into ? groups.every((g) => g.zips.every((z) => z.how === 'same')) : groups.every((g) => !g.job && g.zips.length === 1);
+    let separate = false;
+    if (!plain) {
+      const ans = await summarySheet(groups, combining, bad, !!into);
+      if (!ans) return;
+      separate = ans === 'separate';
+    }
+    const p = UI.sheet({ title: combining && !separate ? 'Combining' : 'Bringing it in', body: progress('Reading the zip…') });
+    const bar = p.el.querySelector('.bar i'), msg = p.el.querySelector('[data-msg]');
+    const out = new Map(); // what happened to each project: { job, opened, added, kept, people }
+    const note = (job, opened, added, kept, who) => {
+      let r = out.get(job.id);
+      if (!r) out.set(job.id, r = { job, opened, added: 0, kept: 0, people: [] });
+      r.added += added; r.kept += kept;
+      if (added && !r.people.includes(who)) r.people.push(who);
+    };
+    const made = new Map(); // projects opened this time, by id (Keep separate: each person's copy is its own)
+    try {
+      for (const g of groups) {
+        let main = g.job;
+        const base = new Set(g.job ? [g.job.id].concat(g.job.merged_ids || []) : [g.zips[0].d.job.id]); // the project's own copies
+        for (const z of g.zips) {
+          const step = (t, f) => { msg.textContent = z.who + ': ' + U.lowerFirst(t); if (f != null) bar.style.width = Math.round(f * 100) + '%'; };
+          step('reading the zip', 0);
+          const all = z.all || await L.zip.read(z.file);
+          const zipName = z.name || null; // a zip's name (none for a folder), so Finish and archive can clear it from Dropbox
+          const own = separate && !base.has(z.d.job.id); // Keep separate: another person's copy opens as a project of its own
+          const to = own ? made.get(z.d.job.id) : main;
+          if (!to) {
+            const job = await SEND.create(all, zipName, step);
+            made.set(job.id, job);
+            if (!own) main = job;
+            note(job, true, (z.d.photos || []).length, 0, z.who);
+          } else {
+            const r = await SEND.combine(to, all, zipName, step);
+            note(to, false, r.added, r.kept, r.who);
+          }
+        }
+      }
+    } catch (e) {
+      console.warn('Bring in', e);
+      p.close(); UI.toast('Couldn’t bring it in: ' + (e.message || e)); L.router.refresh();
+      return;
+    }
+    p.close();
+    const rs = [...out.values()];
+    const and = (a) => (a.length > 1 ? a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1] : a.join(''));
+    let text;
+    if (rs.length === 1) {
+      const r = rs[0], j = r.job.job_number;
+      text = r.opened ? (r.people.length > 1 ? j + ' opened with the photos from ' + and(r.people) : j + ' opened')
+        : r.added ? U.plural(r.added, 'photo') + ' added to ' + j + (r.people.length ? ' from ' + and(r.people) : '') + (r.kept ? ', ' + r.kept + ' already here left as they were' : '')
+        : 'Nothing new: ' + (r.kept === 1 ? 'that photo is' : 'all ' + r.kept + ' photos are') + ' already in ' + j;
+    } else {
+      const nums = [...new Set(rs.map((r) => r.job.job_number))], verb = rs.every((r) => r.opened) ? ' opened' : ' brought in';
+      text = nums.length === 1 ? nums[0] + verb + ' as ' + rs.length + ' separate projects' : and(nums) + verb;
+    }
+    if (bad && bad.length) text += '. Left out ' + bad.join(', ') + ': not a Lapis project';
+    UI.toast(text);
+    const to = '#/job/' + rs[0].job.id;
+    if (location.hash === to || location.hash.startsWith(to + '/')) L.router.refresh(); else location.hash = to;
+  };
+
+  // what each zip brings, before anything changes. Resolves to 'combine' (or add / open), 'separate' or false (closed).
+  // into: Add more photos (the project was chosen, so there's no Keep separate).
+  function summarySheet(groups, combining, bad, into) {
+    return new Promise((resolve) => {
+      let done = false;
+      const one = groups.length === 1 ? groups[0] : null;
+      const n = groups.reduce((k, g) => k + g.zips.length, 0);
+      const title = one && one.job ? (combining ? 'Combine into ' : 'Add to ') + one.job.job_number + '?' : one ? 'Open ' + one.number + '?' : 'Open ' + n + ' zips?';
+      const names = (a) => (a.length <= 3 ? a.join(', ') : a.slice(0, 2).join(', ') + ' and ' + (a.length - 2) + ' more');
+      const what = (z) => {
+        const s = z.sum;
+        if (z.how === 'new') return U.plural(s.photos, 'photo') + ' in ' + U.plural((z.d.locations || []).length, 'location');
+        if (!s.photos) return 'Nothing new · ' + (s.kept === 1 ? 'its photo is' : 'all ' + s.kept + ' photos are') + ' already here';
+        return U.plural(s.photos, z.how === 'same' ? 'new photo' : 'photo') + (s.kept ? ' · ' + s.kept + ' already here' : '') +
+          (s.joined.length ? ' · ' + names(s.joined) + ' joined' : '') + (s.added.length ? ' · ' + names(s.added) + ' new' : '');
+      };
+      const head = (g) => {
+        const j = g.job || g.zips[0].d.job;
+        return '<div class="cmb-head"><b>' + U.esc(j.job_number) + '</b><span class="grow">' + U.esc(j.title || [j.address, j.suburb].filter(Boolean).join(', ')) + '</span>' +
+          '<span class="cmb-where">' + (g.job ? (g.job.archived_at ? 'Archived here' : 'On this computer') : 'New here') + '</span></div>';
+      };
+      const warn = (t) => '<div class="cmb-warn">' + UI.icon.info + '<span>' + U.esc(t) + '</span></div>';
+      const body = (combining ? '<p class="muted cmb-intro">Locations with the same name become one, and photos with the same comment are one item. The photo and item numbers run again from 1 for the whole project.</p>' : '') +
+        groups.map((g) => '<section class="cmb-group">' + head(g) + '<div class="list">' +
+          g.zips.map((z) => '<div class="list-item"><span class="grow"><span class="title">' + U.esc(z.who) + '</span><div class="meta">' + U.esc(what(z)) + '</div>' +
+            z.sum.warn.map(warn).join('') + '</span></div>').join('') + '</div>' +
+          (g.job && g.job.archived_at && g.zips.some((z) => z.sum.photos) ? warn('It’s archived. New photos bring it back to Projects' + (g.job.status === 'issued' ? ' for review.' : '.')) : '') +
+          '</section>').join('') +
+        (bad && bad.length ? '<p class="small muted cmb-bad">Left out, not a Lapis project: ' + U.esc(bad.join(', ')) + '</p>' : '') +
+        '<div class="row cmb-acts">' + (combining && !into ? '<button type="button" class="btn btn-ghost" data-sep>Keep separate</button>' : '<button type="button" class="btn btn-ghost" data-no>Cancel</button>') +
+          '<button type="button" class="btn btn-primary" data-yes>' + (combining ? 'Combine' : groups.some((g) => !g.job) ? 'Open' : 'Add photos') + '</button></div>';
+      const s = UI.sheet({ title, body, onClose: () => { if (!done) resolve(false); } });
+      const pick = (v) => { done = true; s.close(); resolve(v); };
+      s.el.querySelector('[data-yes]').onclick = () => pick('combine');
+      const sep = s.el.querySelector('[data-sep]'); if (sep) sep.onclick = () => pick('separate');
+      const no = s.el.querySelector('[data-no]'); if (no) no.onclick = () => pick(false);
+    });
+  }
 })(window.Lapis);

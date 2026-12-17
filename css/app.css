@@ -380,6 +380,26 @@ a.pin:hover::after { border-top-color: var(--navy); }
 /* Add more photos: the iPad's updated zip or folder */
 .add-more-intro { margin: 0 0 14px; }
 .add-more-alt { margin: 10px 0 0; text-align: center; }
+/* Open project / Add more photos: what each person's zip brings, before it's combined */
+.cmb-intro { margin: 0 0 16px; font-size: 14.5px; }
+.cmb-group + .cmb-group { margin-top: 18px; }
+.cmb-head { display: flex; align-items: baseline; gap: 8px; margin: 0 2px 8px; color: var(--navy); font-size: 14.5px; }
+.cmb-head .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+.cmb-where { flex: none; font-size: 12px; font-weight: 500; letter-spacing: .06em; text-transform: uppercase; color: var(--blue); }
+.cmb-group .list-item { align-items: flex-start; }
+.cmb-warn { display: flex; gap: 6px; align-items: flex-start; margin-top: 6px; font-size: 13.5px; color: var(--amber-ink); }
+.cmb-warn .ic { flex: none; width: 16px; height: 16px; margin-top: 1px; }
+.cmb-group > .cmb-warn { margin: 8px 2px 0; }
+.cmb-bad { margin: 14px 2px 0; }
+.cmb-acts { margin-top: 20px; }
+.cmb-acts .btn { flex: 1; }
+/* Details: the others who inspected the site (their photos were combined in) */
+.also-by { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: -4px 0 14px; }
+.also-chip { display: inline-flex; align-items: center; gap: 2px; height: 30px; padding: 0 4px 0 12px; border-radius: 99px; background: var(--blue-50); color: var(--navy); font-size: 13.5px; }
+.also-chip:not(:has(button)) { padding-right: 12px; }
+.also-chip button { display: grid; place-items: center; width: 24px; height: 24px; border: 0; border-radius: 99px; background: none; color: var(--muted); cursor: pointer; }
+.also-chip button:hover { background: #fff; color: var(--navy); }
+.also-chip .ic { width: 14px; height: 14px; }
 .plans-sum { margin: 14px 2px 0; }
 .plan-card { margin-top: 22px; }
 .plan-card-head { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }

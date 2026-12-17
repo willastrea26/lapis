@@ -55,23 +55,30 @@
   };
 
   // a zip file → { 'Photos/Photo 001 - Front elevation.jpg': Blob, ... } (folders left out)
-  Z.read = async (file) => {
-    const buf = await file.arrayBuffer();
-    const v = new DataView(buf), u = new Uint8Array(buf);
+  // Only the zip's list of files (at its end) is read straight away. Each file is a slice of the zip, read when it's used, so a
+  // big zip opens without loading all of it. want(name), if given, picks the files to return (Open project reads just the job
+  // data of each zip first, to say what it brings before anything changes).
+  Z.read = async (file, want) => {
+    const size = file.size;
+    const tail = new DataView(await file.slice(Math.max(0, size - 65557), size).arrayBuffer());
     let end = -1;
-    for (let i = buf.byteLength - 22; i >= Math.max(0, buf.byteLength - 65557); i--) if (v.getUint32(i, true) === 0x06054b50) { end = i; break; }
+    for (let i = tail.byteLength - 22; i >= 0; i--) if (tail.getUint32(i, true) === 0x06054b50) { end = i; break; }
     if (end < 0) throw new Error('That file isn’t a zip');
-    const count = v.getUint16(end + 10, true);
-    let p = v.getUint32(end + 16, true);
+    const count = tail.getUint16(end + 10, true);
+    const listSize = tail.getUint32(end + 12, true), listAt = tail.getUint32(end + 16, true);
+    const buf = await file.slice(listAt, listAt + listSize).arrayBuffer();
+    const v = new DataView(buf), u = new Uint8Array(buf);
+    let p = 0;
     const dec = new TextDecoder(), out = {};
-    for (let k = 0; k < count && v.getUint32(p, true) === 0x02014b50; k++) {
+    for (let k = 0; k < count && p + 46 <= buf.byteLength && v.getUint32(p, true) === 0x02014b50; k++) {
       const method = v.getUint16(p + 10, true), packed = v.getUint32(p + 20, true);
       const nlen = v.getUint16(p + 28, true), xlen = v.getUint16(p + 30, true), clen = v.getUint16(p + 32, true), at = v.getUint32(p + 42, true);
       const name = dec.decode(u.subarray(p + 46, p + 46 + nlen));
       p += 46 + nlen + xlen + clen;
-      if (name.endsWith('/') || name.startsWith('__MACOSX/')) continue;
-      const start = at + 30 + v.getUint16(at + 26, true) + v.getUint16(at + 28, true);
-      const raw = new Blob([u.slice(start, start + packed)]);
+      if (name.endsWith('/') || name.startsWith('__MACOSX/') || (want && !want(name))) continue;
+      const head = new DataView(await file.slice(at, at + 30).arrayBuffer()); // the file's own header: its name and extra field come before the data
+      const start = at + 30 + head.getUint16(26, true) + head.getUint16(28, true);
+      const raw = file.slice(start, start + packed);
       if (method === 0) out[name] = raw;
       else if (method === 8 && window.DecompressionStream) out[name] = await new Response(raw.stream().pipeThrough(new DecompressionStream('deflate-raw'))).blob();
       else throw new Error('This zip is packed in a way Lapis can’t open. Use the zip exactly as the iPad made it.');

@@ -31,7 +31,11 @@
     // the sign-off (Settings › Report sign-off): who approves the reports, their position and signature, dated with the report's date,
     // in 1.1 Document Control and 1.1.2 Authenticity. Not set up: left blank, to be signed by hand. Report Sign-off (1.3) is left blank.
     const so = { name: (org.signoff_name || '').trim(), position: (org.signoff_position || '').trim(), sig: org.signoff_signature_path || null };
-    const reportBy = S.profile(job.report_by_id), surveyor = S.profile(job.surveyor_id);
+    const reportBy = S.profile(job.report_by_id);
+    // everyone who inspected the site: the surveyor, and the people whose photos were combined in
+    const inspectors = [job.surveyor_id].concat(job.inspector_ids || []).filter((id, i, a) => id && a.indexOf(id) === i)
+      .map((id) => S.profile(id)).filter(Boolean).map((p) => p.full_name);
+    const inspectedBy = inspectors.length > 1 ? inspectors.slice(0, -1).join(', ') + ' and ' + inspectors[inspectors.length - 1] : inspectors.join('');
     // how it's set out (Make report's options, js/report-options.js)
     const RS = L.reportOptions.settings(job);
     const byItem = RS.layout === 'items';
@@ -124,7 +128,7 @@
       '<tr><th>State:</th><td>' + esc(job.state || '') + '</td><th style="width:18%">Postcode:</th><td>' + esc(job.postcode || '') + '</td></tr>' +
       '<tr><th>Date of Inspection:</th><td colspan="3">' + esc(U.fmtDateLong(job.inspection_date)) + '</td></tr>' +
       (shot.length ? '<tr><th>Weather:</th><td colspan="3" data-weather></td></tr>' : '') +
-      '<tr><th>Inspected By:</th><td colspan="3">' + esc(surveyor ? surveyor.full_name : '') + '</td></tr>' +
+      '<tr><th>Inspected By:</th><td colspan="3">' + esc(inspectedBy) + '</td></tr>' +
       '<tr><th>Client:</th><td colspan="3">' + esc(job.client_name || '') + '</td></tr>' +
       '<tr><th>Survey Type:</th><td colspan="3">' + esc(job.survey_type || '') + '</td></tr>' +
       '<tr><th>Access:</th><td colspan="3">' + esc(job.access || '') + '</td></tr>' +
