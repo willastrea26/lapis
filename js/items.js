@@ -101,8 +101,12 @@
     .map((t) => '<button type="button" class="chip tagc' + (tags.includes(t) ? ' on' : '') + '" data-tag="' + L.U.esc(t) + '">' + L.U.esc(t) + '</button>').join('');
 
   // ---------- on the computer and the iPad: one comment (and its tags) for many photos at once ----------
-  I.commentSheet = (job, photos, onDone) => {
+  // o.remove(photo): the camera's photos in the corner: each has a delete button; resolves true if the photo went
+  // o.focus === false: no cursor in the comment box to start with (the camera: the iPad's keyboard would cover the sheet)
+  I.commentSheet = (job, photos, onDone, o) => {
     const S = L.store, UI = L.UI, U = L.U, esc = U.esc;
+    o = o || {};
+    photos = photos.slice();
     const list = I.tagList(job.id);
     const now = [...new Set(photos.map((p) => I.key(p.comment)).filter(Boolean))];
     const one = now.length === 1 && photos.every((p) => I.key(p.comment) === now[0]);
@@ -111,10 +115,13 @@
     let touched = one && photos.some((p) => Array.isArray(p.tags)); // tags chosen by hand stay; otherwise they follow the comment's wording
     const ids = new Set(photos.map((p) => p.id));
     const defects = I.group(job.id, S.reportOrder(job.id), {}).filter((it) => !it.loose);
-    const strip = photos.slice(0, 14).map((p) => '<span class="bulk-th"><img data-photo-src="' + p.id + '" alt=""></span>').join('') +
+    const strip = () => photos.slice(0, 14).map((p) => '<span class="bulk-th"><img data-photo-src="' + p.id + '" alt="">' +
+        (o.remove ? '<button type="button" class="bulk-x" data-bulk-x="' + p.id + '" aria-label="Delete this photo">' + UI.icon.close + '</button>' : '') + '</span>').join('') +
       (photos.length > 14 ? '<span class="bulk-more">+' + (photos.length - 14) + '</span>' : '');
+    const title = () => (photos.length === 1 ? 'Comment for this photo' : 'One comment for ' + U.plural(photos.length, 'photo'));
+    const okLabel = () => UI.icon.check + 'Apply to ' + U.plural(photos.length, 'photo');
     const body = '<div class="bulk">' +
-      '<div class="bulk-strip">' + strip + '</div>' +
+      '<div class="bulk-strip' + (o.remove ? ' big' : '') + '">' + strip() + '</div>' +
       (now.length > 1 ? '<p class="small muted bulk-note">These photos have ' + now.length + ' different comments now. Applying gives them all this one.</p>' : '') +
       (defects.length ? '<div class="chip-group cap"><div class="chip-head"><span class="label-caps">Defects already in this project</span><button type="button" class="chip-more" data-more>Show all</button></div>' +
         '<div class="chips scroll">' + defects.map((it, i) => '<button type="button" class="chip std" data-defect="' + i + '">' + esc(it.comment) + '<span class="chip-n">' + it.photos.length + '</span></button>').join('') + '</div></div>' : '') +
@@ -122,15 +129,27 @@
       '<div class="chip-group cap"><div class="chip-head"><span class="label-caps">Tags</span><button type="button" class="chip-more" data-more>Show all</button></div>' +
         '<div class="chips scroll" data-tags>' + tagChips(list, tags) + '</div></div>' +
       '<div class="row bulk-actions"><button type="button" class="btn btn-ghost" data-bulk-cancel>Cancel</button>' +
-        '<button type="button" class="btn btn-primary" data-bulk-ok>' + UI.icon.check + 'Apply to ' + U.plural(photos.length, 'photo') + '</button></div></div>';
+        '<button type="button" class="btn btn-primary" data-bulk-ok>' + okLabel() + '</button></div></div>';
     let api = null;
-    const sh = UI.sheet({ title: 'One comment for ' + U.plural(photos.length, 'photo'), cls: 'sheet-wide', body, onClose: () => { if (api) api.destroy(); } });
+    const sh = UI.sheet({ title: title(), cls: 'sheet-wide', body, onClose: () => { if (api) api.destroy(); } });
     const root = sh.el;
     const ta = root.querySelector('.comment-input');
     const drawTags = () => { root.querySelector('[data-tags]').innerHTML = tagChips(list, tags); };
     api = UI.composer.bind(root, draft, { draft: true, onChange: (d) => { if (!touched) { tags = I.autoTags(d.comment, list); drawTags(); } } });
     UI.hydrate(root);
-    setTimeout(() => { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); }, 60);
+    if (o.focus !== false) setTimeout(() => { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); }, 60);
+
+    // the camera: a bad shot deleted here; the sheet goes once there are none left
+    const removeOne = async (id) => {
+      const p = photos.find((q) => q.id === id);
+      if (!p || !(await o.remove(p))) return;
+      photos = photos.filter((q) => q !== p); ids.delete(p.id);
+      if (!photos.length) { sh.close(); return; }
+      const st = root.querySelector('.bulk-strip');
+      st.innerHTML = strip(); UI.hydrate(st);
+      root.parentElement.querySelector('.sheet-head .h-small').textContent = title();
+      root.querySelector('[data-bulk-ok]').innerHTML = okLabel();
+    };
 
     const apply = async () => {
       const text = ta.value.trim();
@@ -146,6 +165,8 @@
       if (onDone) onDone();
     };
     root.addEventListener('click', (e) => {
+      const x = e.target.closest('[data-bulk-x]');
+      if (x && o.remove) { removeOne(x.getAttribute('data-bulk-x')); return; }
       const d = e.target.closest('[data-defect]');
       if (d) {
         const it = defects[Number(d.getAttribute('data-defect'))];

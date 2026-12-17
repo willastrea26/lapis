@@ -741,8 +741,23 @@ button.list-item:last-child { border-bottom: 0; }
 .cam-controls .right { justify-self: end; }
 .shutter { width: 80px; height: 80px; border-radius: 50%; border: 5px solid #fff; background: var(--green); cursor: pointer; box-shadow: 0 0 0 2px rgba(0,0,0,.25); transition: transform .08s; }
 .shutter:active { transform: scale(.92); }
-.cam-thumb { width: 58px; height: 58px; border-radius: 14px; overflow: hidden; border: 2px solid rgba(255,255,255,.85); background: rgba(255,255,255,.1); padding: 0; cursor: pointer; }
-.cam-thumb img { width: 100%; height: 100%; object-fit: cover; }
+/* the photos in the corner: each shot flies there and they pile up, with how many, until they're given one comment (then a tick) */
+.cam-stack { position: relative; isolation: isolate; display: block; width: 58px; height: 58px; padding: 0; border: 0; background: none; color: #fff; cursor: pointer; }
+.cam-stack.empty { visibility: hidden; }
+.cam-stack-pic { position: absolute; inset: 0; z-index: 2; border-radius: 14px; overflow: hidden; border: 2px solid #fff; background: rgba(255,255,255,.12); box-shadow: 0 4px 14px rgba(0,0,0,.35); }
+.cam-stack-pic img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.cam-stack::before, .cam-stack::after { content: ""; position: absolute; inset: 0; border-radius: 14px; border: 2px solid rgba(255,255,255,.75); background: #3A4A63; opacity: 0; transition: transform .28s cubic-bezier(.3,1.4,.5,1), opacity .2s; }
+.cam-stack::before { z-index: 1; }
+.cam-stack::after { z-index: 0; background: #2A3850; }
+.cam-stack[data-n="2"]::before, .cam-stack[data-n="3"]::before { opacity: 1; transform: rotate(-8deg) translate(-2px, -3px); }
+.cam-stack[data-n="3"]::after { opacity: 1; transform: rotate(-16deg) translate(-5px, -6px); }
+.cam-stack-n { position: absolute; z-index: 3; top: -10px; right: -10px; min-width: 26px; height: 26px; padding: 0 7px; border-radius: 13px; display: grid; place-items: center;
+  background: var(--blue); color: #fff; font-size: 14px; font-weight: 500; line-height: 1; box-shadow: 0 0 0 2px rgba(0,0,0,.3); }
+.cam-stack.done .cam-stack-n { background: var(--green); color: var(--navy); padding: 0; }
+.cam-stack-n .ic { width: 16px; height: 16px; }
+.cam-stack-n.pop { animation: stackpop .36s cubic-bezier(.3,1.7,.5,1); }
+@keyframes stackpop { 0% { transform: scale(.4); } 100% { transform: scale(1); } }
+.cam-fly { position: absolute; z-index: 5; pointer-events: none; background: #000 center / cover no-repeat; border: 0 solid #fff; box-shadow: 0 14px 38px rgba(0,0,0,.5); }
 .cam-side { width: 58px; height: 58px; border-radius: 16px; display: grid; place-items: center; background: rgba(255,255,255,.14); border: 1px solid rgba(255,255,255,.28); color: #fff; cursor: pointer; }
 .cam-flash { position: absolute; inset: 0; z-index: 4; background: #fff; opacity: 0; pointer-events: none; }
 .cam-flash.go { animation: camflash .28s ease-out; }
@@ -1720,6 +1735,13 @@ button.share-opt.main { background: var(--blue-50); }
 .bulk-th { flex: none; width: 64px; height: 48px; border-radius: 7px; overflow: hidden; background: #D7DFEB; }
 .bulk-th img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .bulk-more { flex: none; display: grid; place-items: center; width: 54px; height: 48px; border-radius: 7px; background: var(--bg); color: var(--muted); font-size: 13px; font-weight: 500; }
+/* the camera's photos in the corner: bigger, each with a delete button for a bad shot */
+.bulk-strip.big { gap: 6px; }
+.bulk-strip.big .bulk-th { position: relative; width: 96px; height: 72px; border-radius: 9px; }
+.bulk-strip.big .bulk-more { width: 64px; height: 72px; border-radius: 9px; }
+.bulk-x { position: absolute; top: 4px; right: 4px; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 50%; display: grid; place-items: center;
+  background: rgba(0,26,51,.66); color: #fff; cursor: pointer; }
+.bulk-x .ic { width: 15px; height: 15px; }
 .bulk-note { margin: 0 2px 10px; }
 .chip-n { margin-left: 7px; padding: 0 6px; border-radius: 999px; background: var(--bg); color: var(--muted); font-size: 11.5px; line-height: 18px; }
 .bulk-actions { margin-top: 16px; justify-content: flex-end; gap: 8px; }
