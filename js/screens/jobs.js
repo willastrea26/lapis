@@ -450,22 +450,23 @@
 
   // ---------- bringing in what the iPads shared: Open project, and Add more photos on a project's Photos tab ----------
   // Each zip goes to its project: the project's own zip shared again (just the photos not here yet come in), another person's copy
-  // of a project here (the same project number: combined into it), or a project new here (several zips of it: the first opens it
-  // and the rest are combined in). Nothing here is replaced. Unless it's simply one new project, or more of a project's own photos,
-  // it first says what each zip brings; Keep separate opens other people's copies as projects of their own instead.
+  // of a project here (the same project number: combined into it), or a project new here (several zips of it: the one ticked opens
+  // it with its setup, and the photos from the rest come in). Nothing here is replaced. Unless it's simply one new project, or more
+  // of a project's own photos, it first says what each zip brings; Keep separate opens other people's copies as projects of their own.
   // sources: [{ name, d, file (a zip) or all (its files) }]; into: the project they go into (Add more photos); bad: zips left out.
   L.screens.bringIn = async function (sources, into, bad) {
     const SEND = L.send;
     let groups;
     try { groups = SEND.arrange(sources, into); } catch (e) { UI.toast(e.message); return; }
-    const combining = groups.some((g) => g.zips.some((z) => z.how === 'combine'));
     const plain = into ? groups.every((g) => g.zips.every((z) => z.how === 'same')) : groups.every((g) => !g.job && g.zips.length === 1);
     let separate = false;
     if (!plain) {
-      const ans = await summarySheet(groups, combining, bad, !!into);
+      const ans = await summarySheet(sources, into, bad, groups);
       if (!ans) return;
-      separate = ans === 'separate';
+      separate = ans.act === 'separate';
+      groups = ans.groups; // with the ticked setups leading
     }
+    const combining = groups.some((g) => g.zips.some((z) => z.how === 'combine'));
     const p = UI.sheet({ title: combining && !separate ? 'Combining' : 'Bringing it in', body: progress('Reading the zip…') });
     const bar = p.el.querySelector('.bar i'), msg = p.el.querySelector('[data-msg]');
     const out = new Map(); // what happened to each project: { job, opened, added, kept, people }
@@ -522,18 +523,45 @@
     if (location.hash === to || location.hash.startsWith(to + '/')) L.router.refresh(); else location.hash = to;
   };
 
-  // what each zip brings, before anything changes. Resolves to 'combine' (or add / open), 'separate' or false (closed).
-  // into: Add more photos (the project was chosen, so there's no Keep separate).
-  function summarySheet(groups, combining, bad, into) {
+  // a zip's setup: the project's details it would open a new project with (only the ones that differ between the zips are shown)
+  const SETUP = [
+    ['Address', (j) => [j.address, j.suburb, j.state, j.postcode].filter(Boolean).join(' ')],
+    ['Client', (j) => j.client_name], ['Owner', (j) => j.property_owner],
+    ['Survey', (j) => j.survey_type], ['Access', (j) => j.access],
+    ['Inspection date', (j) => (j.inspection_date ? U.fmtDate(j.inspection_date) : '')],
+    ['Inspected by', (j, d) => ((d.people || []).find((p) => p.id === j.surveyor_id) || {}).full_name],
+    ['', (j) => (j.report_kind === 'post_construction' ? 'Post-construction' : 'Pre-construction')],
+    ['Works', (j) => j.works_description], ['Notes', (j) => j.additional_notes],
+    ['Site', (j) => (j.site_boundary ? 'outlined' : j.latitude != null ? 'on the map' : '')],
+    ['Plans', (j, d) => (d.floor_plans || []).length || ''],
+  ];
+  const norm = (v) => String(v == null ? '' : v).replace(/\s+/g, ' ').trim();
+  const clip = (t) => (t.length > 42 ? t.slice(0, 40).trimEnd() + '…' : t);
+
+  // What each zip brings, before anything changes. A project new here that's opened from more than one zip (its own zip shared
+  // more than once, or several people's copies): tick the setup to use, the project's details it opens with; the photos from all
+  // of them come in, and it can't open until one is ticked. Resolves to { act: 'combine' (or add / open) or 'separate', groups
+  // (arranged with the ticked setups leading) }, or null (Cancel, or closed). into: Add more photos (no Keep separate there).
+  function summarySheet(sources, into, bad, first) {
+    const SEND = L.send;
     return new Promise((resolve) => {
-      let done = false;
-      const one = groups.length === 1 ? groups[0] : null;
-      const n = groups.reduce((k, g) => k + g.zips.length, 0);
-      const title = one && one.job ? (combining ? 'Combine into ' : 'Add to ') + one.job.job_number + '?' : one ? 'Open ' + one.number + '?' : 'Open ' + n + ' zips?';
+      let done = false, groups = first;
+      const lead = new Set(); // the ticked zips
+      const choose = (g) => !g.job && g.zips.length > 1;
+      const ticked = (g) => g.zips.some((z) => lead.has(z));
+      const ready = () => groups.filter(choose).every(ticked);
+      const combining = () => groups.some((g) => g.zips.some((z) => z.how === 'combine'));
+      // shown in the order they first came, whatever's ticked
+      const at = new Map(); first.forEach((g, i) => g.zips.forEach((z, k) => at.set(z, i * 1000 + k)));
+      const inOrder = (zs) => zs.slice().sort((a, b) => at.get(a) - at.get(b));
+      const one = first.length === 1 ? first[0] : null;
+      const n = first.reduce((k, g) => k + g.zips.length, 0);
+      const title = one && one.job ? (combining() ? 'Combine into ' : 'Add to ') + one.job.job_number + '?' : one ? 'Open ' + one.number + '?' : 'Open ' + n + ' zips?';
       const names = (a) => (a.length <= 3 ? a.join(', ') : a.slice(0, 2).join(', ') + ' and ' + (a.length - 2) + ' more');
+      const counts = (d) => U.plural((d.photos || []).length, 'photo') + ' in ' + U.plural((d.locations || []).length, 'location');
       const what = (z) => {
         const s = z.sum;
-        if (z.how === 'new') return U.plural(s.photos, 'photo') + ' in ' + U.plural((z.d.locations || []).length, 'location');
+        if (z.how === 'new') return counts(z.d);
         if (!s.photos) return 'Nothing new · ' + (s.kept === 1 ? 'its photo is' : 'all ' + s.kept + ' photos are') + ' already here';
         return U.plural(s.photos, z.how === 'same' ? 'new photo' : 'photo') + (s.kept ? ' · ' + s.kept + ' already here' : '') +
           (s.joined.length ? ' · ' + names(s.joined) + ' joined' : '') + (s.added.length ? ' · ' + names(s.added) + ' new' : '');
@@ -544,20 +572,57 @@
           '<span class="cmb-where">' + (g.job ? (g.job.archived_at ? 'Archived here' : 'On this computer') : 'New here') + '</span></div>';
       };
       const warn = (t) => '<div class="cmb-warn">' + UI.icon.info + '<span>' + U.esc(t) + '</span></div>';
-      const body = (combining ? '<p class="muted cmb-intro">Locations with the same name become one, and photos with the same comment are one item. The photo and item numbers run again from 1 for the whole project.</p>' : '') +
-        groups.map((g) => '<section class="cmb-group">' + head(g) + '<div class="list">' +
-          g.zips.map((z) => '<div class="list-item"><span class="grow"><span class="title">' + U.esc(z.who) + '</span><div class="meta">' + U.esc(what(z)) + '</div>' +
-            z.sum.warn.map(warn).join('') + '</span></div>').join('') + '</div>' +
-          (g.job && g.job.archived_at && g.zips.some((z) => z.sum.photos) ? warn('It’s archived. New photos bring it back to Projects' + (g.job.status === 'issued' ? ' for review.' : '.')) : '') +
-          '</section>').join('') +
-        (bad && bad.length ? '<p class="small muted cmb-bad">Left out, not a Lapis project: ' + U.esc(bad.join(', ')) + '</p>' : '') +
-        '<div class="row cmb-acts">' + (combining && !into ? '<button type="button" class="btn btn-ghost" data-sep>Keep separate</button>' : '<button type="button" class="btn btn-ghost" data-no>Cancel</button>') +
-          '<button type="button" class="btn btn-primary" data-yes>' + (combining ? 'Combine' : groups.some((g) => !g.job) ? 'Open' : 'Add photos') + '</button></div>';
-      const s = UI.sheet({ title, body, onClose: () => { if (!done) resolve(false); } });
-      const pick = (v) => { done = true; s.close(); resolve(v); };
-      s.el.querySelector('[data-yes]').onclick = () => pick('combine');
-      const sep = s.el.querySelector('[data-sep]'); if (sep) sep.onclick = () => pick('separate');
-      const no = s.el.querySelector('[data-no]'); if (no) no.onclick = () => pick(false);
+      // a zip to tick: who shared it and when, what it brings (once one's ticked, what it adds to that one), and its setup where they differ
+      const tickRow = (z, g, diff) => {
+        const on = lead.has(z);
+        const text = (z.d.exported_at ? 'Shared ' + U.fmtDateTime(z.d.exported_at) + ' · ' : '') + (on || !ticked(g) ? counts(z.d) : what(z));
+        const setup = diff.map(([label, f]) => { const v = clip(norm(f(z.d.job, z.d))) || 'none'; return label ? label + ': ' + v : v; })
+          .filter((t) => t !== 'Inspected by: ' + z.who); // (it's who shared it, the name above)
+        return '<button type="button" class="list-item cmb-row' + (on ? ' on' : '') + '" role="radio" aria-checked="' + on + '" data-lead="' + sources.indexOf(z) + '">' +
+          '<span class="cmb-tick">' + UI.icon.check + '</span><span class="grow"><span class="title">' + U.esc(z.who) + '</span>' +
+          '<span class="meta">' + U.esc(text) + '</span>' +
+          (setup.length ? '<span class="meta cmb-setup">' + U.esc(setup.join(' · ')) + '</span>' : '') +
+          '</span></button>';
+      };
+      const plainRow = (z) => '<div class="list-item"><span class="grow"><span class="title">' + U.esc(z.who) + '</span><div class="meta">' + U.esc(what(z)) + '</div>' +
+        z.sum.warn.map(warn).join('') + '</span></div>';
+      const section = (g) => {
+        if (!choose(g)) {
+          return '<section class="cmb-group">' + head(g) + '<div class="list">' + inOrder(g.zips).map(plainRow).join('') + '</div>' +
+            (g.job && g.job.archived_at && g.zips.some((z) => z.sum.photos) ? warn('It’s archived. New photos bring it back to Projects' + (g.job.status === 'issued' ? ' for review.' : '.')) : '') + '</section>';
+        }
+        const diff = SETUP.filter(([, f]) => new Set(g.zips.map((z) => norm(f(z.d.job, z.d)))).size > 1);
+        return '<section class="cmb-group">' + head(g) +
+          '<p class="small muted cmb-hint">Tick the setup to use. All the photos come in.</p>' +
+          '<div class="list" role="radiogroup" aria-label="The setup to use">' + inOrder(g.zips).map((z) => tickRow(z, g, diff)).join('') + '</div>' +
+          (diff.length ? '' : '<p class="small muted cmb-same">' + (g.zips.length === 2 ? 'Both setups are the same.' : 'The setups are all the same.') + '</p>') + '</section>';
+      };
+      const html = () => {
+        const shown = groups.slice().sort((a, b) => Math.min(...a.zips.map((z) => at.get(z))) - Math.min(...b.zips.map((z) => at.get(z))));
+        return (combining() ? '<p class="muted cmb-intro">Locations with the same name become one, and photos with the same comment are one item. The photo and item numbers run again from 1 for the whole project.</p>' : '') +
+          shown.map(section).join('') +
+          (bad && bad.length ? '<p class="small muted cmb-bad">Left out, not a Lapis project: ' + U.esc(bad.join(', ')) + '</p>' : '') +
+          '<div class="row cmb-acts">' + (combining() && !into ? '<button type="button" class="btn btn-ghost" data-sep>Keep separate</button>' : '<button type="button" class="btn btn-ghost" data-no>Cancel</button>') +
+            '<button type="button" class="btn btn-primary" data-yes' + (ready() ? '' : ' disabled') + '>' + (combining() ? 'Combine' : groups.some((g) => !g.job) ? 'Open' : 'Add photos') + '</button></div>';
+      };
+      const s = UI.sheet({ title, body: html(), onClose: () => { if (!done) resolve(null); } });
+      const pick = (act) => { done = true; s.close(); resolve(act ? { act, groups } : null); };
+      s.el.addEventListener('click', (e) => {
+        const row = e.target.closest('[data-lead]');
+        if (row) { // tick it: it leads its project, and what the others bring is worked out against it
+          const z = sources[+row.getAttribute('data-lead')];
+          groups.find((g) => g.zips.includes(z)).zips.forEach((y) => lead.delete(y));
+          lead.add(z);
+          groups = SEND.arrange(sources, into, lead);
+          const box = s.el.parentElement, top = box.scrollTop;
+          s.el.innerHTML = html(); box.scrollTop = top;
+          const again = s.el.querySelector('[data-lead="' + sources.indexOf(z) + '"]'); if (again) again.focus();
+          return;
+        }
+        if (e.target.closest('[data-yes]')) { if (ready()) pick('combine'); return; }
+        if (e.target.closest('[data-sep]')) return pick('separate');
+        if (e.target.closest('[data-no]')) pick(null);
+      });
     });
   }
 })(window.Lapis);

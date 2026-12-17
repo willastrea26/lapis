@@ -259,12 +259,14 @@
   };
 
   // Sorts what's being brought in by project. sources: [{ name, d, file or all }]; into: the project they all go into (Add more
-  // photos), or null (Open project: each goes where it belongs). Returns [{ job (null: a project new here), zips }], each zip with
-  // who shared it, how it comes in ('new': it opens the project; 'same': the project's own zip, or one already combined into it;
-  // 'combine': another person's copy) and sum, what it brings (SEND.preview).
-  SEND.arrange = (sources, into) => {
-    // a project's first copy (the one set up first) leads; the same iPad's newest share comes before its older ones
-    const list = sources.slice().sort((a, b) => String(a.d.job.created_at || '').localeCompare(String(b.d.job.created_at || ''))
+  // photos), or null (Open project: each goes where it belongs); lead: the zips ticked to open a new project with their setup.
+  // Returns [{ job (null: a project new here), zips }], each zip with who shared it, how it comes in ('new': it opens the project;
+  // 'same': the project's own zip, or one already combined into it; 'combine': another person's copy) and sum, what it brings
+  // (SEND.preview).
+  SEND.arrange = (sources, into, lead) => {
+    // a ticked zip leads its project; otherwise the first copy (the one set up first), and the same iPad's newest share before its older ones
+    const ticked = (z) => (lead && lead.has(z) ? 0 : 1);
+    const list = sources.slice().sort((a, b) => ticked(a) - ticked(b) || String(a.d.job.created_at || '').localeCompare(String(b.d.job.created_at || ''))
       || String(b.d.exported_at || '').localeCompare(String(a.d.exported_at || '')));
     const groups = [];
     for (const z of list) {

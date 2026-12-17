@@ -392,6 +392,17 @@ a.pin:hover::after { border-top-color: var(--navy); }
 .cmb-warn .ic { flex: none; width: 16px; height: 16px; margin-top: 1px; }
 .cmb-group > .cmb-warn { margin: 8px 2px 0; }
 .cmb-bad { margin: 14px 2px 0; }
+/* a project opened from more than one zip: tick the setup to use */
+.cmb-hint { margin: -2px 2px 8px; }
+.cmb-same { margin: 8px 2px 0; }
+.cmb-tick { flex: none; width: 24px; height: 24px; margin-top: 1px; border-radius: 50%; display: grid; place-items: center; border: 2px solid var(--blue-100); background: #fff; }
+.cmb-tick .ic { width: 14px; height: 14px; color: #fff; opacity: 0; }
+.cmb-group .cmb-row.on { background: var(--blue-50); }
+.cmb-row.on .cmb-tick { border-color: var(--blue); background: var(--blue); }
+.cmb-row.on .cmb-tick .ic { opacity: 1; }
+.cmb-row:hover .cmb-tick { border-color: var(--blue); }
+.cmb-row .meta { display: block; }
+.cmb-setup { margin-top: 2px; }
 .cmb-acts { margin-top: 20px; }
 .cmb-acts .btn { flex: 1; }
 /* Details: the others who inspected the site (their photos were combined in) */
