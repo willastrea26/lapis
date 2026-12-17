@@ -14,7 +14,7 @@
     show_tags: true, show_location: true, show_date: true, show_map: true, show_numbers: true, show_stamp: true,
     index: true,              // the schedule of items after the documentation page
     new_page: false,          // each item starts a new page
-    pins: 'items',            // floor plan and item map pins: 'items' (item numbers) or 'photos' (photo numbers)
+    pins: 'items',            // pins on the site plan before item 1, the floor plans and each item's map: 'items' (item numbers) or 'photos' (photo numbers)
     // photo by photo
     cap_location: true, cap_comment: true, cap_time: true, cap_extra: true,
     // both

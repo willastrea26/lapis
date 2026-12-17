@@ -140,10 +140,11 @@
     if (sumBlock && !sumHere) add(sumBlock.replace('rp-caps"', 'rp-caps" style="margin-top:0"'));
 
     // 1.3.1 Site Plan: an aerial picture with the site outlined (from the site box in New project or Details); only once the site is on the map.
-    // The site only: no markers for where the photos were taken (each item's small map shows those).
+    // The site only: the markers for where the photos were taken are on the site plan after the schedule of items (by defect item).
     const hasSite = job.latitude != null && job.longitude != null;
     const outlined = hasSite && Array.isArray(job.site_boundary) && job.site_boundary.length >= 3;
     let figures = 0;
+    let sitePins = [], pinH = 560; // by defect item: the numbered markers on the site plan before item 1, and how tall it prints
     if (hasSite && RS.site_plan) {
       const where = [job.address, job.suburb, [job.state, job.postcode].filter(Boolean).join(' ')].filter(Boolean).join(', ');
       add('<h2 class="rp-h">1.3.1 Site Plan</h2>' +
@@ -302,6 +303,20 @@
       const rowHtml = (row) => (pairs ? beforeCell(row[0]) + cell(row[0]) : row.map(cell).join(''));
       const grid = (rows) => '<div class="rp-grid" style="grid-template-columns:repeat(' + cols + ',' + cellW + 'px);justify-content:center;gap:' + G + 'px;margin-top:' + HEAD_GAP + 'px">' + rows.map(rowHtml).join('') + '</div>';
 
+      // The site plan again, with numbered markers where the photos were taken (item numbers, or photo numbers), so the items can
+      // be found on site: under the schedule of items when there's room for it there, otherwise on a page of its own before item 1.
+      // Only photos taken near the site; with the Site plan page (Make report's options).
+      sitePins = hasSite && RS.site_plan ? photos.map((p) => ({ n: pinNo(p), lat: p.latitude, lng: p.longitude })).filter((q) => L.siteMap.near(job, q.lat, q.lng)) : [];
+      const pinTitle = 'Site Plan – ' + (itemPins ? 'Item' : 'Photograph') + ' Locations';
+      const pinFig = figures + (RS.floor_plans ? plans.length : 0) + 1; // after 1.3.1's aerial and the floor plans
+      const PIN_TOP = 28; // the gap above it under the schedule
+      const pinBlock = (h, top) => '<h2 class="rp-h"' + (top ? ' style="margin-top:' + top + 'px"' : '') + '>' + pinTitle + '</h2>' +
+        '<div class="rp-site" style="height:' + h + 'px"><img data-site-pins alt="Aerial view of the site with numbered markers"><span></span></div>' +
+        '<p class="rp-center rp-fig">Figure ' + pinFig + ' – Approximate location of ' + (itemPins ? 'each item' : 'each photograph') + '</p>';
+      const pinNote = '<div class="rp-note">* Numbered markers show the approximate location of ' + (itemPins ? 'the photographs of each item' : 'each photograph') + '. ' +
+        (outlined ? 'The site boundary shown in red is indicative only and is not a survey.' : 'The red marker shows the approximate location of the site and is indicative only.') + '</div>';
+      let pinsPlaced = !sitePins.length;
+
       // the schedule of items: one line an item, with the page it starts on (filled in below, once the pages are laid out)
       if (RS.index) {
         const showLoc = RS.show_location, showTags = RS.show_tags && items.some((it) => it.tags.length);
@@ -311,8 +326,9 @@
         const trs = items.map((it, i) => '<tr><td class="c">' + (i + 1) + '</td><td>' + esc(defect(it)) + '</td>' +
           (showLoc ? '<td>' + esc(short(it.locations, 3)) + '</td>' : '') + (showTags ? '<td>' + esc(it.tags.join(', ')) + '</td>' : '') +
           '<td class="c">' + (RS.show_numbers ? range(it) : it.photos.length) + '</td><td class="c">{{PG' + i + '}}</td></tr>');
+        const marked = [sitePins.length ? 'site plan' : '', RS.floor_plans && plans.length ? 'floor plans' : ''].filter(Boolean);
         const title = '<h2 class="rp-h">Schedule of Items</h2><p>' + esc('The photographs that follow are grouped into items, one for each defect or condition recorded.' +
-          (itemPins && RS.floor_plans && plans.length ? ' Item numbers match the numbered markers on the floor plans.' : '')) + '</p>';
+          (itemPins && marked.length ? ' Item numbers match the numbered markers on the ' + marked.join(' and ') + '.' : '')) + '</p>';
         const tbl = (rows) => '<table class="rp-table std rp-sched">' + colg + th + rows.join('') + '</table>';
         const m = await measureTable(title, tbl(trs), W);
         const chunks = [];
@@ -322,8 +338,19 @@
           rows.push(tr); room -= m.rows[i];
         });
         if (rows.length) chunks.push(rows);
-        chunks.forEach((c, k) => add((k ? '' : title) + tbl(c), { tight: true, toc: k ? [] : ['sched'] }));
+        // the site plan under the table, if what's left of its last page holds it at a good size (room kept for the two-line note at
+        // the foot, which reaches about 19 px up into the page's inside, and a gap above it)
+        const last = chunks.length - 1;
+        let under = false;
+        if (!pinsPlaced) {
+          const around = (await measure([pinBlock(0, PIN_TOP)], W))[0];
+          const fitH = Math.floor(Math.min(560, room - around - 32));
+          if (fitH >= 320) { under = true; pinsPlaced = true; pinH = fitH; }
+        }
+        chunks.forEach((c, k) => add((k ? '' : title) + tbl(c) + (k === last && under ? pinBlock(pinH, PIN_TOP) : ''),
+          { tight: true, toc: (k ? [] : ['sched']).concat(k === last && under ? ['pins'] : []), after: k === last && under ? pinNote : '' }));
       }
+      if (!pinsPlaced) add(pinBlock(pinH), { toc: ['pins'], after: pinNote }); // a page of its own, before item 1
 
       // lay the items out: the headings are measured as they'll print, then rows of photos fill each page, up to the photos per
       // page; an item too big for what's left of a page carries on at the top of the next, under "Item n continued"
@@ -368,7 +395,8 @@
       T(1, '1.1 Document Control', '1.1') + T(2, '1.1.1 Disclaimer', '1.1.1') + T(2, '1.1.2 Authenticity', '1.1.2') + T(1, '1.2 Table of Contents', '1.2') +
       T(1, '1.3 Site Particulars', '1.3') + T(2, '1.3.1 Site Plan', '1.3.1') + T(1, '1.4 Inspection and Report', '1.4') + T(2, '1.4.1 Photographs', '1.4.1') + T(2, '1.4.2 Exclusions', '1.4.2') +
       T(2, '1.4.3 Access', '1.4.3') + T(1, '1.5 Definitions and Classifications', '1.5') + T(2, '1.5.1 General Definitions', '1.5.1') +
-      T(2, '1.5.2 Australian Standards', '1.5.2') + T(1, '2.1 Appendix – Floor Plan', '2.1') + T(1, 'CONDITION ASSESSMENT DOCUMENTATION', 'doc') + T(2, 'Schedule of Items', 'sched') + '</ul></div>');
+      T(2, '1.5.2 Australian Standards', '1.5.2') + T(1, '2.1 Appendix – Floor Plan', '2.1') + T(1, 'CONDITION ASSESSMENT DOCUMENTATION', 'doc') + T(2, 'Schedule of Items', 'sched') +
+      T(2, 'Site Plan – ' + (itemPins ? 'Item' : 'Photograph') + ' Locations', 'pins') + '</ul></div>');
 
     // section numbers in headings ("1.3 Site Particulars") get their own colour
     for (let i = 0; i < pages.length; i++) pages[i] = pages[i].replace(/(<h2 class="rp-h[^"]*"[^>]*>)(\d+(?:\.\d+)*)\s+/g, '$1<span class="no">$2</span>');
@@ -377,13 +405,14 @@
     // root is wherever the pages were put (the preview screen, or off screen while a PDF is made).
     const load = async (root) => {
       let missing = false; // the aerial image or the weather couldn't be had
-      const siteImg = root.querySelector('img[data-site-plan]');
-      const site = siteImg ? mapImage(job, 626, 560, []).then((src) => new Promise((done) => {
-        const box = siteImg.parentElement;
+      // the aerial pictures: 1.3.1 (the site), and the site plan with the numbered markers before item 1
+      const aerial = (img, h, pins) => (img ? mapImage(job, 626, h, pins).then((src) => new Promise((done) => {
+        const box = img.parentElement;
         if (!src) { box.querySelector('span').textContent = 'Aerial image not available.'; missing = true; done(); return; }
-        siteImg.onload = siteImg.onerror = () => { box.classList.add('loaded'); done(); };
-        siteImg.src = src;
-      })) : null;
+        img.onload = img.onerror = () => { box.classList.add('loaded'); done(); };
+        img.src = src;
+      })) : null);
+      const site = Promise.all([aerial(root.querySelector('img[data-site-plan]'), 560, []), aerial(root.querySelector('img[data-site-pins]'), pinH, sitePins)]);
       const wxCell = root.querySelector('[data-weather]');
       const wx = wxCell ? (wxPos ? L.weather.atSite(wxPos[0], wxPos[1], shot[0], shot[shot.length - 1]).catch(() => null) : Promise.resolve(null)).then((w) => {
         // no record (or offline): the row is left out of the report rather than printing a message in it
