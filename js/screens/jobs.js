@@ -489,7 +489,8 @@
           const own = separate && !base.has(z.d.job.id); // Keep separate: another person's copy opens as a project of its own
           const to = own ? made.get(z.d.job.id) : main;
           if (!to) {
-            const job = await SEND.create(all, zipName, step);
+            // (the zip ticked as the setup, if it's an older share than this one: the project takes its details)
+            const job = await SEND.create(all, zipName, step, !own && g.setup && g.setup !== z ? g.setup.d : null);
             made.set(job.id, job);
             if (!own) main = job;
             note(job, true, (z.d.photos || []).length, 0, z.who);
@@ -510,7 +511,7 @@
     let text;
     if (rs.length === 1) {
       const r = rs[0], j = r.job.job_number;
-      text = r.opened ? (r.people.length > 1 ? j + ' opened with the photos from ' + and(r.people) : j + ' opened')
+      text = r.opened ? j + ' opened with ' + U.plural(L.store.photos(r.job.id).length, 'photo') + (r.people.length > 1 ? ' from ' + and(r.people) : '')
         : r.added ? U.plural(r.added, 'photo') + ' added to ' + j + (r.people.length ? ' from ' + and(r.people) : '') + (r.kept ? ', ' + r.kept + ' already here left as they were' : '')
         : 'Nothing new: ' + (r.kept === 1 ? 'that photo is' : 'all ' + r.kept + ' photos are') + ' already in ' + j;
     } else {
@@ -539,9 +540,10 @@
   const clip = (t) => (t.length > 42 ? t.slice(0, 40).trimEnd() + '…' : t);
 
   // What each zip brings, before anything changes. A project new here that's opened from more than one zip (its own zip shared
-  // more than once, or several people's copies): tick the setup to use, the project's details it opens with; the photos from all
-  // of them come in, and it can't open until one is ticked. Resolves to { act: 'combine' (or add / open) or 'separate', groups
-  // (arranged with the ticked setups leading) }, or null (Cancel, or closed). into: Add more photos (no Keep separate there).
+  // more than once, or several people's copies): tick the setup to use, which is just the project's details; every photo from
+  // every zip comes in either way (one that's in more than one zip, once), and it can't open until one is ticked. Resolves to
+  // { act: 'combine' (or add / open) or 'separate', groups (arranged for the ticked setups) }, or null (Cancel, or closed).
+  // into: Add more photos (no Keep separate there).
   function summarySheet(sources, into, bad, first) {
     const SEND = L.send;
     return new Promise((resolve) => {
@@ -567,15 +569,15 @@
           (s.joined.length ? ' · ' + names(s.joined) + ' joined' : '') + (s.added.length ? ' · ' + names(s.added) + ' new' : '');
       };
       const head = (g) => {
-        const j = g.job || g.zips[0].d.job;
+        const j = g.job || (g.setup || g.zips[0]).d.job;
         return '<div class="cmb-head"><b>' + U.esc(j.job_number) + '</b><span class="grow">' + U.esc(j.title || [j.address, j.suburb].filter(Boolean).join(', ')) + '</span>' +
           '<span class="cmb-where">' + (g.job ? (g.job.archived_at ? 'Archived here' : 'On this computer') : 'New here') + '</span></div>';
       };
       const warn = (t) => '<div class="cmb-warn">' + UI.icon.info + '<span>' + U.esc(t) + '</span></div>';
-      // a zip to tick: who shared it and when, what it brings (once one's ticked, what it adds to that one), and its setup where they differ
+      // a zip to tick: who shared it and when, its photos (they all come in, whichever's ticked), and its setup where they differ
       const tickRow = (z, g, diff) => {
         const on = lead.has(z);
-        const text = (z.d.exported_at ? 'Shared ' + U.fmtDateTime(z.d.exported_at) + ' · ' : '') + (on || !ticked(g) ? counts(z.d) : what(z));
+        const text = (z.d.exported_at ? 'Shared ' + U.fmtDateTime(z.d.exported_at) + ' · ' : '') + counts(z.d);
         const setup = diff.map(([label, f]) => { const v = clip(norm(f(z.d.job, z.d))) || 'none'; return label ? label + ': ' + v : v; })
           .filter((t) => t !== 'Inspected by: ' + z.who); // (it's who shared it, the name above)
         return '<button type="button" class="list-item cmb-row' + (on ? ' on' : '') + '" role="radio" aria-checked="' + on + '" data-lead="' + sources.indexOf(z) + '">' +
@@ -592,10 +594,20 @@
             (g.job && g.job.archived_at && g.zips.some((z) => z.sum.photos) ? warn('It’s archived. New photos bring it back to Projects' + (g.job.status === 'issued' ? ' for review.' : '.')) : '') + '</section>';
         }
         const diff = SETUP.filter(([, f]) => new Set(g.zips.map((z) => norm(f(z.d.job, z.d)))).size > 1);
+        const both = g.zips.length === 2;
         return '<section class="cmb-group">' + head(g) +
-          '<p class="small muted cmb-hint">Tick the setup to use. All the photos come in.</p>' +
+          '<p class="small muted cmb-hint">Tick the setup to use. It’s just for the project’s details.</p>' +
           '<div class="list" role="radiogroup" aria-label="The setup to use">' + inOrder(g.zips).map((z) => tickRow(z, g, diff)).join('') + '</div>' +
-          (diff.length ? '' : '<p class="small muted cmb-same">' + (g.zips.length === 2 ? 'Both setups are the same.' : 'The setups are all the same.') + '</p>') + '</section>';
+          '<p class="small cmb-total">' + U.esc((diff.length ? '' : (both ? 'Both setups are the same. ' : 'The setups are all the same. ')) + total(g)) + '</p></section>';
+      };
+      // what the project gets: every photo from every zip, one that's in more than one zip once (as last shared)
+      const total = (g) => {
+        const all = new Set(), twice = new Set();
+        g.zips.forEach((z) => (z.d.photos || []).forEach((p) => (all.has(p.id) ? twice.add(p.id) : all.add(p.id))));
+        const n = all.size, k = twice.size, both = g.zips.length === 2, from = both ? 'both zips' : 'the ' + g.zips.length + ' zips';
+        if (!k) return 'All ' + U.plural(n, 'photo') + ' from ' + from + ' come in.';
+        if (k === n && both) return 'Both zips have the same ' + U.plural(n, 'photo') + ': ' + (n === 1 ? 'it comes' : 'they come') + ' in once.';
+        return 'All ' + U.plural(n, 'photo') + ' from ' + from + ' come in. ' + k + (k === 1 ? ' is' : ' are') + ' in ' + (both ? 'both' : 'more than one') + ', and ' + (k === 1 ? 'comes' : 'come') + ' in once.';
       };
       const html = () => {
         const shown = groups.slice().sort((a, b) => Math.min(...a.zips.map((z) => at.get(z))) - Math.min(...b.zips.map((z) => at.get(z))));
@@ -609,7 +621,7 @@
       const pick = (act) => { done = true; s.close(); resolve(act ? { act, groups } : null); };
       s.el.addEventListener('click', (e) => {
         const row = e.target.closest('[data-lead]');
-        if (row) { // tick it: it leads its project, and what the others bring is worked out against it
+        if (row) { // tick it: the project takes its details
           const z = sources[+row.getAttribute('data-lead')];
           groups.find((g) => g.zips.includes(z)).zips.forEach((y) => lead.delete(y));
           lead.add(z);

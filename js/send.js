@@ -13,7 +13,8 @@
    that's already here adds just the photos that aren't here yet (the iPad shared again), and other people's zips of the same
    project (the same project number, set up on their own iPads) are combined into it: just their photos come in, locations with the
    same name become one, and the photo and item numbers are worked out again for the whole project. The project's details stay as
-   the zip that opened it had them (opened together, the copy set up first opens it). Open project takes several
+   the zip that opened it had them (opened together, the one ticked as the setup to use: it gives just the details, and every
+   zip's photos come in, a photo in more than one zip once, as its newest share has it). Open project takes several
    zips at once and says what each brings before anything changes; Add more photos (the project's Photos tab) does the same for
    one zip, or the folder it unzips to. Finish and archive saves the job's folder (the final report and the Photos folder) into
    the Dropbox folder chosen on the computer, which the Dropbox app uploads, in place of the zips. */
@@ -220,10 +221,14 @@
   };
   const stateFrom = (d) => ({ job: d.job, same: {}, live: new Set((d.locations || []).map((l) => l.id)), gone: new Set(),
     byName: new Map((d.locations || []).map((l) => [key(l.name), l.id])), names: new Map((d.locations || []).map((l) => [l.id, l.name])),
-    ids: new Set((d.photos || []).map((p) => p.id)) });
+    ids: new Set((d.photos || []).map((p) => p.id)), fresh: true });
   const follow = (st, id) => { for (let i = 0; i < 8 && id && st.same[id]; i++) id = st.same[id]; return id; };
-  // a photo that's already on this device (one removed here counts: it stays removed)
-  const known = (st, id) => st.ids.has(id) || (S().data.photos || []).some((r) => r.id === id);
+  // A photo that's already in the project: one in it (one removed from it here counts: it stays removed), or one in another
+  // project on this computer (it isn't taken from there). A project still only in the zips (fresh) has just the photos of the zips
+  // before it. What's left here of a project that was deleted doesn't count: its photos come in again.
+  const liveJob = (id) => { const j = S().get('jobs', id); return !!(j && !j.deleted_at); };
+  const known = (st, id) => st.ids.has(id) || (!st.fresh && (S().data.photos || []).some((r) => r.id === id &&
+    (r.job_id === st.job.id || (!r.deleted_at && liveJob(r.job_id)))));
 
   // Where each of a zip's locations goes: the one it was matched to before, the same location (its id is here), one here with the
   // same name, or a new one at the end. A location removed here stays removed (its new photos have no location). A location with
@@ -259,13 +264,15 @@
   };
 
   // Sorts what's being brought in by project. sources: [{ name, d, file or all }]; into: the project they all go into (Add more
-  // photos), or null (Open project: each goes where it belongs); lead: the zips ticked to open a new project with their setup.
-  // Returns [{ job (null: a project new here), zips }], each zip with who shared it, how it comes in ('new': it opens the project;
-  // 'same': the project's own zip, or one already combined into it; 'combine': another person's copy) and sum, what it brings
-  // (SEND.preview).
+  // photos), or null (Open project: each goes where it belongs); lead: the zips ticked as the setup to use for a project new here.
+  // Returns [{ job (null: a project new here), zips, setup (a new project's ticked zip) }], each zip with who shared it, how it
+  // comes in ('new': it opens the project; 'same': the project's own zip, or one already combined into it; 'combine': another
+  // person's copy) and sum, what it brings (SEND.preview).
   SEND.arrange = (sources, into, lead) => {
-    // a ticked zip leads its project; otherwise the first copy (the one set up first), and the same iPad's newest share before its older ones
-    const ticked = (z) => (lead && lead.has(z) ? 0 : 1);
+    // the ticked zip's copy of the project first, then the copy set up first; each iPad's newest share before its older ones, so
+    // a photo shared more than once comes in as last shared (the ticked zip, if it's an older share, gives just the details)
+    const firstJobs = new Set([...(lead || [])].map((z) => z.d.job.id));
+    const ticked = (z) => (firstJobs.has(z.d.job.id) ? 0 : 1);
     const list = sources.slice().sort((a, b) => ticked(a) - ticked(b) || String(a.d.job.created_at || '').localeCompare(String(b.d.job.created_at || ''))
       || String(b.d.exported_at || '').localeCompare(String(a.d.exported_at || '')));
     const groups = [];
@@ -287,8 +294,9 @@
       } else {
         // a project new to this device: the other zips with its number are combined into it
         g = groups.find((x) => !x.job && (x.ids.has(z.d.job.id) || (key(x.number) && key(x.number) === key(z.d.job.job_number))));
-        if (!g) groups.push(g = { job: null, number: z.d.job.job_number, ids: new Set(), zips: [] });
+        if (!g) groups.push(g = { job: null, number: z.d.job.job_number, ids: new Set(), zips: [], setup: null });
         z.how = !g.zips.length ? 'new' : g.ids.has(z.d.job.id) ? 'same' : 'combine';
+        if (lead && lead.has(z)) g.setup = z;
       }
       g.ids.add(z.d.job.id);
       g.zips.push(z);
@@ -389,21 +397,29 @@
 
   // ---- Open project: a zip's project, new to this device (the computer opening what an iPad sent). Resolves to the job. ----
   // (A project that's already here is never replaced: its zips come in through SEND.combine.)
-  SEND.create = async (all, name, onStep) => {
+  // setup: the lapis-job.json of the zip ticked as the setup to use (an older share of this project): the project takes its details,
+  // and its photos, locations and plans from this zip.
+  SEND.create = async (all, name, onStep, setup) => {
     const s = S();
     const { root, d } = await readJob(all, NOT_LAPIS);
-    const who = await teamFrom(d);
+    const src = setup || d;
+    const who = await teamFrom(src === d ? d : { people: (d.people || []).concat(src.people || []) });
     // (a project that was itself combined keeps what it was combined from, and its other inspectors)
-    const job = Object.assign({}, d.job, { org_id: s.org().id, opened_at: U.nowISO(), deleted_at: null, archived_at: null, archived_by: null,
-      merged_ids: d.job.merged_ids || [], same_as: d.job.same_as || {}, inspector_ids: (d.job.inspector_ids || []).map(who), zip_names: name ? [name] : [] });
+    const job = Object.assign({}, src.job, { id: d.job.id, org_id: s.org().id, opened_at: U.nowISO(), deleted_at: null, archived_at: null, archived_by: null,
+      merged_ids: src.job.merged_ids || [], same_as: src.job.same_as || {}, inspector_ids: (src.job.inspector_ids || []).map(who), zip_names: name ? [name] : [] });
     ['surveyor_id', 'report_by_id', 'approver_id', 'created_by', 'field_done_by'].forEach((k) => { if (job[k]) job[k] = who(job[k]); });
     if (!s.get('report_templates', job.template_id)) job.template_id = (s.all('report_templates')[0] || {}).id;
     await clientFor(job);
     await s.saveQuiet('jobs', job); // first, so the photos' storage paths can find their job
-    // locations and photos exactly as in the zip
-    const keepL = new Set((d.locations || []).map((l) => l.id)), keepP = new Set((d.photos || []).map((p) => p.id));
-    for (const l of s.locations(job.id)) if (!keepL.has(l.id)) await s.remove('locations', l.id);
-    for (const p of s.photos(job.id)) if (!keepP.has(p.id)) await s.remove('photos', p.id);
+    // locations, photos and plans exactly as in the zip. A project deleted on this computer and opened again starts afresh: what
+    // was left of it here goes for good, so none of it counts as already here (or removed here) when the other zips come in.
+    const keepL = new Set((d.locations || []).map((l) => l.id)), keepP = new Set((d.photos || []).map((p) => p.id)), keepF = new Set((d.floor_plans || []).map((f) => f.id));
+    const left = (keep) => (r) => r.job_id === job.id && !keep.has(r.id);
+    for (const p of (s.data.photos || []).filter(left(keepP))) for (const v of ['original', 'thumb', 'marked']) await s.delFile('photos', s.photoPath(p, v));
+    for (const f of (s.data.floor_plans || []).filter(left(keepF))) if (f.image_path) await s.delFile('floor-plans', f.image_path);
+    await s.purge('photos', left(keepP));
+    await s.purge('locations', left(keepL));
+    await s.purge('floor_plans', left(keepF));
     for (const l of d.locations || []) await s.saveQuiet('locations', l);
     const photos = d.photos || [];
     for (let i = 0; i < photos.length; i++) {

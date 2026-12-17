@@ -73,6 +73,16 @@
     r.deleted_at = U.nowISO();
     await S.save(t, r);
   };
+  // gone for good, not just marked removed: the rows that pass test (what was left on this device of a project deleted here, when
+  // it's opened again)
+  S.purge = async function (t, test) {
+    const arr = S.data[t] || [];
+    for (let i = arr.length - 1; i >= 0; i--) {
+      if (!test(arr[i])) continue;
+      const r = arr.splice(i, 1)[0];
+      await DB.del(t, r.id);
+    }
+  };
   function touchJob(jobId) {
     const j = S.get('jobs', jobId); if (!j) return;
     j.updated_at = U.nowISO(); DB.put('jobs', j);
