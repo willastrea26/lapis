@@ -353,9 +353,9 @@
     const st = S.stats(job.id);
     // the computer: photos the iPad took after the job came in are added from its updated zip
     const more = !UI.field() && S.canEditJob(job);
-    // the computer: pick many photos and give them one comment; photos with the same comment are one defect item
-    const office = !UI.field();
-    const edit = office && S.canEditJob(job);
+    // the computer and the iPad: pick many photos and give them one comment; photos with the same comment are one defect item
+    const edit = S.canEditJob(job);
+    const touch = UI.touchDevice(); // tap, rather than click (and no Shift-click)
     const moreBtn = (cls) => '<button type="button" class="btn ' + cls + '" data-more>' + UI.icon.plus + 'Add more photos</button>';
     el.addEventListener('click', (e) => { if (e.target.closest('[data-more]')) addMorePhotos(job); });
     if (!ordered.length) {
@@ -375,7 +375,6 @@
     // or a gallery (like SiteCam: every photo, by the day it was taken)
     let view = 'locations';
     try { view = localStorage.getItem('lapis.photoView') || view; } catch (e) { /* no storage: default */ }
-    if (view === 'defects' && !office) view = 'locations';
     const byLocation = () => '<div class="loc-groups">' + groups.map((g) => '<section class="loc-group"><h3>' + UI.icon.pin + U.esc(g.loc.name) +
         (g.loc.area ? ' <span class="area">' + U.esc(g.loc.area) + '</span>' : '') + cnt(g.photos.length) + selBtn(g.photos.map((p) => p.id)) + '</h3>' +
       '<div class="thumbs">' + g.photos.map((p) => UI.thumb(p, num.get(p.id))).join('') + '</div></section>').join('') + '</div>';
@@ -384,7 +383,8 @@
       const all = I.group(job.id, ordered, {});
       items = all.filter((it) => it.loose).concat(all.filter((it) => !it.loose)); // photos still to comment come first
       return '<p class="small muted def-intro">Photos with the same comment are one defect item in the report. ' +
-          (edit ? 'Click <b>Select</b>, pick the photos (Shift-click picks a run), then <b>Comment</b> to give them one comment.' : '') + '</p>' +
+          (edit ? (touch ? 'Tap <b>Select</b>, tap the photos, then <b>Comment</b> to give them one comment.'
+            : 'Click <b>Select</b>, pick the photos (Shift-click picks a run), then <b>Comment</b> to give them one comment.') : '') + '</p>' +
         '<div class="def-groups">' + items.map((it, i) => '<section class="def-group' + (it.loose ? ' loose' : '') + '" data-item="' + i + '">' +
           '<div class="def-head"><div class="def-text">' +
             '<div class="def-title">' + (it.loose ? 'No comment yet' : U.esc(it.comment)) + '</div>' +
@@ -414,7 +414,7 @@
         }).join('') + '</div></section>').join('') + '</div>';
     };
 
-    // picking photos (the computer): Select, then click photos; Shift-click picks everything between; Ctrl/⌘-click starts picking
+    // picking photos: Select, then tap or click photos; on the computer Shift-click picks everything between and Ctrl/⌘-click starts picking
     const sel = new Set();
     let picking = false, lastId = null;
     const bar = () => '<div class="pick-bar sel-bar"' + (picking ? '' : ' hidden') + '><span class="grow" data-sel-sum></span>' +
@@ -428,7 +428,7 @@
       const b = el.querySelector('.sel-bar');
       if (!b) return;
       b.hidden = !picking;
-      b.querySelector('[data-sel-sum]').innerHTML = sel.size ? '<b>' + sel.size + ' selected</b>' : '<span class="muted">Click photos to select them</span>';
+      b.querySelector('[data-sel-sum]').innerHTML = sel.size ? '<b>' + sel.size + ' selected</b>' : '<span class="muted">' + (touch ? 'Tap' : 'Click') + ' photos to select them</span>';
       b.querySelectorAll('[data-bulk-comment],[data-bulk-tags]').forEach((x) => { x.disabled = !sel.size; });
       const t = el.querySelector('[data-select]');
       if (t) t.innerHTML = picking ? UI.icon.close + 'Stop selecting' : UI.icon.check + 'Select';
@@ -440,7 +440,7 @@
       el.innerHTML =
         '<div class="photos-head"><div class="photos-tools"><div class="seg view-seg" role="group" aria-label="Show photos">' +
             '<button type="button" data-view="locations"' + (view === 'locations' ? ' class="on"' : '') + '>By location</button>' +
-            (office ? '<button type="button" data-view="defects"' + (view === 'defects' ? ' class="on"' : '') + '>By defect</button>' : '') +
+            '<button type="button" data-view="defects"' + (view === 'defects' ? ' class="on"' : '') + '>By defect</button>' +
             '<button type="button" data-view="gallery"' + (view === 'gallery' ? ' class="on"' : '') + '>Gallery</button></div>' +
             (edit ? '<button type="button" class="btn btn-ghost btn-sm" data-select></button>' : '') + '</div>' +
           '<div class="review-cta"><div class="progress"><span style="width:' + Math.round((st.done / st.total) * 100) + '%"></span></div>' +

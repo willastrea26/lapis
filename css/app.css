@@ -1684,6 +1684,14 @@ button.share-opt.main { background: var(--blue-50); }
 .sel-bar[hidden] { display: none !important; }
 .sel-bar { gap: 8px; }
 .sel-bar .btn[disabled] { opacity: .45; pointer-events: none; }
+/* a phone: how many are picked on a line of its own, the buttons sharing the line under it */
+@media (max-width: 599px) {
+  .sel-bar { flex-wrap: wrap; row-gap: 8px; padding: 10px 12px 12px; }
+  .sel-bar [data-sel-sum] { flex-basis: 100%; padding-left: 4px; }
+  .sel-bar [data-sel-sum] .muted { display: inline; }
+  .sel-bar .btn { flex: 1 1 auto; min-width: 0; padding: 0 8px; gap: 5px; font-size: 15px; }
+  .sel-bar .btn .ic { width: 17px; height: 17px; }
+}
 .grp-sel { display: none !important; margin-left: 4px; }
 .picking .grp-sel, .def-acts .grp-sel { display: inline-flex !important; }
 .loc-group h3 .grp-sel, .gal-day h3 .grp-sel { min-height: 30px; padding: 0 10px; font-size: 13px; }

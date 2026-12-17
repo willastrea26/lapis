@@ -100,7 +100,7 @@
   const tagChips = (list, tags) => list.concat(tags.filter((t) => !list.some((x) => x.toLowerCase() === t.toLowerCase())))
     .map((t) => '<button type="button" class="chip tagc' + (tags.includes(t) ? ' on' : '') + '" data-tag="' + L.U.esc(t) + '">' + L.U.esc(t) + '</button>').join('');
 
-  // ---------- on the computer: one comment (and its tags) for many photos at once ----------
+  // ---------- on the computer and the iPad: one comment (and its tags) for many photos at once ----------
   I.commentSheet = (job, photos, onDone) => {
     const S = L.store, UI = L.UI, U = L.U, esc = U.esc;
     const list = I.tagList(job.id);
