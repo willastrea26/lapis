@@ -11,8 +11,9 @@
    It's saved to Dropbox from the Share menu (named with the person's initials: "… - ST.zip"); the PDF can be shared on its own to email.
    The computer opens the zip (Open project) to review the job. Nothing on the computer is ever replaced: a zip of a project
    that's already here adds just the photos that aren't here yet (the iPad shared again), and other people's zips of the same
-   project (the same project number, set up on their own iPads) are combined into it: their photos come in, locations with the
-   same name become one, and the photo and item numbers are worked out again for the whole project. Open project takes several
+   project (the same project number, set up on their own iPads) are combined into it: just their photos come in, locations with the
+   same name become one, and the photo and item numbers are worked out again for the whole project. The project's details stay as
+   the zip that opened it had them (opened together, the copy set up first opens it). Open project takes several
    zips at once and says what each brings before anything changes; Add more photos (the project's Photos tab) does the same for
    one zip, or the folder it unzips to. Finish and archive saves the job's folder (the final report and the Photos folder) into
    the Dropbox folder chosen on the computer, which the Dropbox app uploads, in place of the zips. */
@@ -225,9 +226,9 @@
   const known = (st, id) => st.ids.has(id) || (S().data.photos || []).some((r) => r.id === id);
 
   // Where each of a zip's locations goes: the one it was matched to before, the same location (its id is here), one here with the
-  // same name, or a new one at the end. A location removed here stays removed (its new photos have no location). Another person's
-  // location with no photos coming in isn't added (the ones they didn't use). Updates st, so the next zip is placed against both.
-  function placeLocations(st, d, fresh, other) {
+  // same name, or a new one at the end. A location removed here stays removed (its new photos have no location). A location with
+  // no new photos in it isn't added: just the photos come in. Updates st, so the next zip is placed against both.
+  function placeLocations(st, d, fresh) {
     const used = new Set(fresh.map((p) => p.location_id));
     const map = {}, add = [], joined = [];
     for (const l of d.locations || []) {
@@ -236,7 +237,7 @@
       if (st.gone.has(was)) { map[l.id] = null; continue; }
       const m = st.byName.get(key(l.name));
       if (m) { map[l.id] = m; st.same[l.id] = m; if (used.has(l.id)) joined.push(st.names.get(m) || l.name); continue; }
-      if (other && !used.has(l.id)) continue;
+      if (!used.has(l.id)) continue;
       map[l.id] = l.id; add.push(l); st.live.add(l.id); st.byName.set(key(l.name), l.id); st.names.set(l.id, l.name);
     }
     // a photo in a location the zip doesn't list (removed on the iPad): the location it was matched to, if that's here
@@ -245,11 +246,11 @@
   }
 
   // What bringing a zip into a project would do, worked out before anything changes (the summary Open project shows).
-  // st: the project as it will be by then (stateOf it, or stateFrom the zip that opens it). o.other: another copy, not the project's
-  // own zip; o.check: say if its address or survey differs (the first time a copy is combined).
+  // st: the project as it will be by then (stateOf it, or stateFrom the zip that opens it). o.check: say if its address or survey
+  // differs (the first time a copy is combined: its details aren't used, so a different address may mean it's the wrong zip).
   SEND.preview = (st, d, o) => {
     const fresh = (d.photos || []).filter((p) => !known(st, p.id));
-    const r = placeLocations(st, d, fresh, o.other);
+    const r = placeLocations(st, d, fresh);
     fresh.forEach((p) => st.ids.add(p.id));
     const warn = [];
     if (o.check && !SEND.samePlace(st.job, d.job)) warn.push('Different address: ' + ([d.job.address, d.job.suburb].filter(Boolean).join(', ') || 'none'));
@@ -293,10 +294,9 @@
     // what each zip brings, in order: each one against the project and the zips before it
     for (const g of groups) {
       let st = g.job ? stateOf(g.job) : null;
-      const base = g.job ? g.job.id : g.zips[0].d.job.id;
       for (const z of g.zips) {
         if (z.how === 'new') { st = stateFrom(z.d); z.sum = { photos: (z.d.photos || []).length, kept: 0, joined: [], added: [], warn: [] }; continue; }
-        z.sum = SEND.preview(st, z.d, { other: z.d.job.id !== base, check: z.how === 'combine' });
+        z.sum = SEND.preview(st, z.d, { check: z.how === 'combine' });
       }
     }
     return groups;
@@ -311,10 +311,12 @@
     job.client_id = c.id;
   }
 
-  // Another copy's plans: the same plan (its id is here, or it was matched before), the same drawing set up on the other iPad (the
-  // same name and size: the pins line up, as a pin is kept as a fraction across and down the plan), or a plan of its own, added at
-  // the end. Resolves to a function giving a pinned photo's plan here (null: its plan was deleted here, so the pin goes).
-  async function placePlans(job, all, root, d, st) {
+  // A zip's plans: the same plan (its id is here, or it was matched before), the same drawing set up on the other iPad (the same
+  // name and size: the pins line up, as a pin is kept as a fraction across and down the plan), or a plan of its own, added at the
+  // end if new photos are pinned to it (a plan with none isn't added). Resolves to a function giving a pinned photo's plan here
+  // (null: its plan was deleted here, so the pin goes).
+  async function placePlans(job, all, root, d, st, fresh) {
+    const pinned = new Set(fresh.map((p) => p.plan_id).filter(Boolean));
     const rows = (S().data.floor_plans || []).filter((f) => f.job_id === job.id), live = rows.filter((f) => !f.deleted_at);
     let order = live.reduce((n, f) => Math.max(n, f.sort_order || 0), 0);
     const map = {};
@@ -324,6 +326,7 @@
       if (rows.some((x) => x.id === was)) { map[f.id] = null; continue; }
       const m = live.find((x) => key(x.caption) === key(f.caption) && x.width === f.width && x.height === f.height);
       if (m) { map[f.id] = m.id; st.same[f.id] = m.id; continue; }
+      if (!pinned.has(f.id)) continue;
       const row = Object.assign({}, f, { job_id: job.id, sort_order: ++order, deleted_at: null,
         image_path: job.org_id + '/' + job.id + '/' + f.id + (/\.png$/i.test(f.file || '') ? '.png' : '.jpg') });
       await putPlan(all, root, row);
@@ -332,43 +335,34 @@
     return (id) => { if (!id) return null; if (id in map) return map[id]; const w = follow(st, id); return live.some((x) => x.id === w) ? w : null; };
   }
 
-  // post-construction: the other copy's before photos that aren't here yet (when both compare with the same pre-construction
-  // survey), and the picture of any before photo still missing. Resolves to the ids of the before photos here.
-  async function mergeBefore(job, all, root, d, locOf) {
-    const s = S();
-    const mine = L.before.list(job).slice(), ids = new Set(mine.map((b) => b.id));
-    if (job.report_kind === 'post_construction' && (d.job.before || []).length && (!job.pre || !d.job.pre || job.pre.job_id === d.job.pre.job_id)) {
-      if (!job.pre && d.job.pre) job.pre = d.job.pre;
-      for (const b of d.job.before) if (!ids.has(b.id)) { mine.push(Object.assign({}, b, { location_id: locOf(b.location_id) })); ids.add(b.id); }
-      job.before = mine;
-    }
-    for (const b of mine) {
+  // post-construction: the project's before photos stay as they are (the pre-construction survey it was set up with); the picture
+  // of any of them still missing here comes from the zip. Resolves to their ids (a new photo matched to another one loses the match).
+  async function beforeFiles(job, all, root) {
+    const s = S(), ids = new Set();
+    for (const b of L.before.list(job)) {
+      ids.add(b.id);
       const f = all[root + 'Lapis data/Before/' + b.id + '.jpg'];
       if (f && !(await s.getFile('photos', L.before.path(job, b)))) await s.putFile('photos', L.before.path(job, b), new Blob([f], { type: 'image/jpeg' }));
     }
     return ids;
   }
 
-  // another person's copy: their project details fill in only what's blank here
-  const FILL = ['address', 'suburb', 'state', 'postcode', 'client_name', 'property_owner', 'survey_type', 'access', 'works_description', 'additional_notes', 'inspection_date'];
-  const SITE = ['latitude', 'longitude', 'site_boundary', 'site_query', 'site_approx', 'travel_km', 'travel_min'];
-
   // ---- a zip into a project already on this device: its own zip shared again, or another person's copy (combined) ----
-  // Only photos that aren't here yet come in, with the locations and plans they need. Everything here stays as it is, with the
+  // Just the photos that aren't here yet come in, with the locations and plans they need. The project's details stay as they are
+  // (as the zip that opened it had them: nothing comes from another zip's details), and so does everything else here, with the
   // comments and changes made on this computer; a photo removed here stays removed. Photos with the same comment are one defect
   // item, whoever took them; the numbers are worked out again for the whole project. Resolves to { added, kept, joined, locs, who }.
   SEND.combine = async (job, all, name, onStep) => {
     const s = S();
     const { root, d } = await readJob(all, NOT_LAPIS);
-    const other = d.job.id !== job.id;
     const who = await teamFrom(d);
     const st = stateOf(job);
     const fresh = (d.photos || []).filter((p) => !known(st, p.id));
-    const { add, joined, locOf } = placeLocations(st, d, fresh, other);
+    const { add, joined, locOf } = placeLocations(st, d, fresh);
     let order = s.locations(job.id).reduce((n, l) => Math.max(n, l.sort_order || 0), 0);
     for (const l of add) await s.saveQuiet('locations', Object.assign({}, l, { job_id: job.id, sort_order: ++order, deleted_at: null }));
-    const planOf = await placePlans(job, all, root, d, st);
-    const before = await mergeBefore(job, all, root, d, locOf);
+    const planOf = await placePlans(job, all, root, d, st, fresh);
+    const before = await beforeFiles(job, all, root);
     for (let i = 0; i < fresh.length; i++) {
       if (onStep) onStep('Adding photo ' + (i + 1) + ' of ' + fresh.length, (i + 1) / fresh.length);
       const p = fresh[i];
@@ -379,21 +373,14 @@
       await s.saveQuiet('photos', row);
       await putPhoto(all, root, row, p.file);
     }
-    if (other) {
-      FILL.forEach((k) => { if (blank(job[k]) && !blank(d.job[k])) job[k] = d.job[k]; });
-      if (job.latitude == null && d.job.latitude != null) SITE.forEach((k) => { if (d.job[k] != null) job[k] = d.job[k]; });
-      if (blank(job.title)) job.title = [job.address, job.suburb].filter(Boolean).join(', ');
-      if (job.client_name && !job.client_id) await clientFor(job);
-      // the report names everyone who inspected the site
-      const by = who(d.job.surveyor_id || d.job.field_done_by);
-      if (by && by !== job.surveyor_id && !(job.inspector_ids || []).includes(by)) job.inspector_ids = (job.inspector_ids || []).concat(by);
-      if (!(job.merged_ids || []).includes(d.job.id)) job.merged_ids = (job.merged_ids || []).concat(d.job.id);
-    }
+    // kept out of sight: the other copies combined in (so their next zips add to this project), where their locations and plans
+    // went, and the zips opened here (cleared from Dropbox at Finish and archive)
+    if (d.job.id !== job.id && !(job.merged_ids || []).includes(d.job.id)) job.merged_ids = (job.merged_ids || []).concat(d.job.id);
     job.same_as = st.same;
     if (name && !(job.zip_names || []).includes(name)) job.zip_names = (job.zip_names || []).concat(name);
     // new photos for an archived project bring it back to Projects (for review, if it was finished)
     if (fresh.length && job.archived_at) { job.archived_at = null; job.archived_by = null; if (job.status === 'issued') job.status = 'in_review'; }
-    if (fresh.length || add.length || other) job.updated_at = U.nowISO();
+    if (fresh.length || add.length) job.updated_at = U.nowISO();
     await s.saveQuiet('jobs', job);
     return { added: fresh.length, kept: (d.photos || []).length - fresh.length, joined, locs: add.map((l) => l.name), who: SEND.sender(d) };
   };
