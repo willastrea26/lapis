@@ -1879,6 +1879,9 @@ button.share-opt.main { background: var(--blue-50); }
 .rp-imap:not(.loaded) img { visibility: hidden; }
 .rp-imap span { visibility: hidden; }
 .rp-imap.failed span { visibility: visible; }
+/* an item with no photo taken near the site: the site without a marker, and why */
+.rp-imap em { position: absolute; left: 0; right: 0; top: 0; padding: 3px 6px; background: rgba(0,26,51,.74); color: #fff; font-style: normal; font-size: 9px; line-height: 1.3; text-align: center; }
+.rp-imap:not(.loaded) em, .rp-imap.failed em { display: none; }
 .rp-grid { display: grid; }
 .rp-cell { position: relative; overflow: hidden; background: #EEF1F5; }
 .rp-cell img { width: 100%; height: 100%; object-fit: cover; display: block; }

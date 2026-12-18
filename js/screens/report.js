@@ -278,7 +278,11 @@
       const short = (arr, k) => (arr.length > k ? arr.slice(0, k).join(', ') + ' and ' + (arr.length - k) + ' more' : arr.join(', '));
       const defect = (it) => (it.loose ? L.items.GENERAL : it.comment);
       const range = (it) => L.plans.range(it.photos.map((p) => numOf.get(p.id)));
-      itemMaps = items.map((it) => (hasSite && RS.show_map ? it.photos.map((p) => ({ n: pinNo(p), lat: p.latitude, lng: p.longitude })).filter((q) => L.siteMap.near(job, q.lat, q.lng)) : []));
+      // every item has its small map (with Map on, once the site is on the map); one with no photo taken near the site shows the
+      // site without a marker, and says why
+      const showMaps = hasSite && RS.show_map;
+      itemMaps = items.map((it) => (showMaps ? it.photos.map((p) => ({ n: pinNo(p), lat: p.latitude, lng: p.longitude })).filter((q) => L.siteMap.near(job, q.lat, q.lng)) : []));
+      const noPin = (it) => (it.photos.some((p) => p.latitude != null && p.longitude != null) ? 'Taken away from the site' : 'Location not recorded');
       const head = (it, i) => {
         const days = [...new Set(it.photos.filter((p) => p.taken_at).map((p) => U.fmtDate(p.taken_at)))];
         const meta = [];
@@ -290,7 +294,8 @@
             (RS.show_numbers ? (it.photos.length > 1 ? 'Photos ' : 'Photo ') + range(it) : U.plural(it.photos.length, 'photo')) + '</span></div>' +
           '<div class="rp-ibody"><div class="rp-itext"><div class="rp-idef">' + esc(defect(it)) + '</div>' +
             (meta.length ? '<div class="rp-imeta">' + meta.map((m) => '<div><span class="k">' + m[0] + '</span><span class="v">' + m[1] + '</span></div>').join('') + '</div>' : '') + '</div>' +
-            (itemMaps[i].length ? '<div class="rp-imap" style="width:' + MAP_W + 'px;height:' + MAP_H + 'px"><img data-item-map="' + i + '" data-n="' + itemMaps[i].map((q) => q.n).join(',') + '" alt=""><span>Map not available</span></div>' : '') +
+            (showMaps ? '<div class="rp-imap" style="width:' + MAP_W + 'px;height:' + MAP_H + 'px"><img data-item-map="' + i + '" data-n="' + itemMaps[i].map((q) => q.n).join(',') + '" alt=""><span>Map not available</span>' +
+              (itemMaps[i].length ? '' : '<em>' + noPin(it) + '</em>') + '</div>' : '') +
           '</div></div>';
       };
       const cont = (i) => '<div class="rp-ibar cont"><span class="no">Item ' + (i + 1) + '</span><span class="ct">continued</span></div>';
