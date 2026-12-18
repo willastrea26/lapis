@@ -520,6 +520,10 @@
           }
           total += count - seen; done += count; // (a zip that brought fewer than worked out: the total comes down)
         }
+        // zips combined: if the setup used has no site on the map, the project keeps its own, or takes one from another copy
+        if (main && !separate && !into && (g.setup || g.zips.length > 1)) {
+          await SEND.fillSite(L.store.get('jobs', main.id) || main, [g.setup].concat(g.zips).filter(Boolean).map((z) => z.d.job));
+        }
       }
     } catch (e) {
       console.warn('Bring in', e);

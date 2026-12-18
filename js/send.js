@@ -416,10 +416,14 @@
   // zip as it's combined in). Everything else here stays: the photos and comments, the report's settings, who reports and approves.
   const SETUP_KEYS = ['job_number', 'title', 'address', 'suburb', 'state', 'postcode', 'client_name', 'property_owner', 'survey_type', 'access',
     'inspection_date', 'works_description', 'additional_notes', 'latitude', 'longitude', 'site_boundary', 'site_query', 'site_approx', 'travel_km', 'travel_min'];
+  // the site on the map (Details): where the report's location pins go. A setup without one never clears the project's.
+  const SITE_KEYS = ['latitude', 'longitude', 'site_boundary', 'site_query', 'site_approx', 'travel_km', 'travel_min'];
+  const hasSite = (j) => !!j && j.latitude != null && j.longitude != null;
   SEND.useSetup = async (job, d) => {
     const s = S();
     const who = await teamFrom(d);
-    SETUP_KEYS.forEach((k) => { job[k] = d.job[k] == null ? null : d.job[k]; });
+    const keepSite = !hasSite(d.job) && hasSite(job);
+    SETUP_KEYS.forEach((k) => { if (!(keepSite && SITE_KEYS.includes(k))) job[k] = d.job[k] == null ? null : d.job[k]; });
     job.surveyor_id = who(d.job.surveyor_id) || job.surveyor_id;
     job.client_id = null; await clientFor(job);
     const pre = (j) => (j.pre && j.pre.job_id) || '';
@@ -432,6 +436,18 @@
     if (d.job.id !== job.id && !(job.merged_ids || []).includes(d.job.id)) job.merged_ids = (job.merged_ids || []).concat(d.job.id);
     job.updated_at = U.nowISO();
     await s.saveQuiet('jobs', job);
+  };
+
+  // zips combined (Open project): a project left with no site on the map takes it from the first of its copies that has one
+  // (the setup ticked first). list: those copies' jobs. Resolves to true if it took one.
+  SEND.fillSite = async (job, list) => {
+    if (hasSite(job)) return false;
+    const from = (list || []).find(hasSite);
+    if (!from) return false;
+    SITE_KEYS.forEach((k) => { job[k] = from[k] == null ? null : from[k]; });
+    job.updated_at = U.nowISO();
+    await S().saveQuiet('jobs', job);
+    return true;
   };
 
   // ---- Open project: a zip's project, new to this device (the computer opening what an iPad sent). Resolves to the job. ----
