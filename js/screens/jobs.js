@@ -450,9 +450,10 @@
 
   // ---------- bringing in what the iPads shared: Open project, and Add more photos on a project's Photos tab ----------
   // Each zip goes to its project: the project's own zip shared again (just the photos not here yet come in), another person's copy
-  // of a project here (the same project number: combined into it), or a project new here (several zips of it: the one ticked opens
-  // it with its setup, and the photos from the rest come in). Nothing here is replaced. Unless it's simply one new project, or more
-  // of a project's own photos, it first says what each zip brings; Keep separate opens other people's copies as projects of their own.
+  // of a project here (the same project number: combined into it), or a project new here. Zips opened together are one project,
+  // whatever their numbers: the one ticked gives the project's setup (a project here keeps its own unless another copy's is ticked),
+  // and every zip's photos come in. Nothing else here is replaced. Unless it's simply one new project, or more of a project's own
+  // photos, it first says what each zip brings; Keep separate opens the other copies as projects of their own.
   // sources: [{ name, d, file (a zip) or all (its files) }]; into: the project they go into (Add more photos); bad: zips left out.
   L.screens.bringIn = async function (sources, into, bad) {
     const SEND = L.send;
@@ -481,6 +482,11 @@
       for (const g of groups) {
         let main = g.job;
         const base = new Set(g.job ? [g.job.id].concat(g.job.merged_ids || []) : [g.zips[0].d.job.id]); // the project's own copies
+        // a project here, with another copy's zip ticked as the setup to use: it takes that zip's details first
+        if (main && !separate && g.setup && g.setup.how === 'combine') {
+          msg.textContent = 'Using the setup from ' + g.setup.who;
+          await SEND.useSetup(main, g.setup.d);
+        }
         for (const z of g.zips) {
           const step = (t, f) => { msg.textContent = z.who + ': ' + U.lowerFirst(t); if (f != null) bar.style.width = Math.round(f * 100) + '%'; };
           step('reading the zip', 0);
@@ -526,6 +532,7 @@
 
   // a zip's setup: the project's details it would open a new project with (only the ones that differ between the zips are shown)
   const SETUP = [
+    ['Project', (j) => j.job_number],
     ['Address', (j) => [j.address, j.suburb, j.state, j.postcode].filter(Boolean).join(' ')],
     ['Client', (j) => j.client_name], ['Owner', (j) => j.property_owner],
     ['Survey', (j) => j.survey_type], ['Access', (j) => j.access],
@@ -539,26 +546,44 @@
   const norm = (v) => String(v == null ? '' : v).replace(/\s+/g, ' ').trim();
   const clip = (t) => (t.length > 42 ? t.slice(0, 40).trimEnd() + '…' : t);
 
-  // What each zip brings, before anything changes. A project new here that's opened from more than one zip (its own zip shared
-  // more than once, or several people's copies): tick the setup to use, which is just the project's details; every photo from
-  // every zip comes in either way (one that's in more than one zip, once), and it can't open until one is ticked. Resolves to
-  // { act: 'combine' (or add / open) or 'separate', groups (arranged for the ticked setups) }, or null (Cancel, or closed).
-  // into: Add more photos (no Keep separate there).
+  // What each zip brings, before anything changes. Zips opened together are one project: tick the setup to use, which is just the
+  // project's details (for a project new here, or one here with another copy of it among the zips: its own zip keeps its setup as
+  // it is here); every photo from every zip comes in either way (one that's in more than one zip, once), and it can't open until one
+  // is ticked. A mint laser from each zip lands on the photos the project ends up with. Resolves to { act: 'combine' (or add /
+  // open) or 'separate', groups (arranged for the ticked setups) }, or null (Cancel, or closed). into: Add more photos (no ticks,
+  // and no Keep separate there).
   function summarySheet(sources, into, bad, first) {
     const SEND = L.send;
     return new Promise((resolve) => {
       let done = false, groups = first, drawn = false;
       const lead = new Set(); // the ticked zips
-      const choose = (g) => !g.job && g.zips.length > 1;
+      // a tick: a project new here from more than one zip, or a project here with both its own zip and another copy's (a project
+      // here with just its own zips, or just other copies, keeps its setup)
+      const choose = (g) => !into && g.zips.length > 1 && (!g.job || (g.zips.some((z) => z.how === 'same') && g.zips.some((z) => z.how === 'combine')));
       const ticked = (g) => g.zips.some((z) => lead.has(z));
       const ready = () => groups.filter(choose).every(ticked);
       const combining = () => groups.some((g) => g.zips.some((z) => z.how === 'combine'));
+      // a zip's setup; the project's own zip, for a project that's here: the project as it is here (ticking it keeps that)
+      const mine = (z, g) => !!g.job && z.how === 'same';
+      const jobOf = (z, g) => (mine(z, g) ? g.job : z.d.job);
+      const dataOf = (z, g) => (mine(z, g) ? { people: [L.store.profile(g.job.surveyor_id)].filter(Boolean), floor_plans: L.store.all('floor_plans').filter((f) => f.job_id === g.job.id) } : z.d);
+      const lc = (v) => norm(v).toLowerCase();
+      const numbers = (g) => [...new Map(inOrder(g.zips).map((z) => [lc(jobOf(z, g).job_number), norm(jobOf(z, g).job_number)])).values()];
+      const orList = (a) => (a.length > 1 ? a.slice(0, -1).join(', ') + ' or ' + a[a.length - 1] : a.join(''));
+      // the project as it opens: the ticked setup's, or the project here (or the first zip's); null while there are project numbers to choose from
+      const shown = (g) => (choose(g) && g.setup ? jobOf(g.setup, g) : choose(g) && numbers(g).length > 1 ? null : g.job || g.zips[0].d.job);
       // shown in the order they first came, whatever's ticked
       const at = new Map(); first.forEach((g, i) => g.zips.forEach((z, k) => at.set(z, i * 1000 + k)));
       const inOrder = (zs) => zs.slice().sort((a, b) => at.get(a) - at.get(b));
       const one = first.length === 1 ? first[0] : null;
-      const n = first.reduce((k, g) => k + g.zips.length, 0);
-      const title = one && one.job ? (combining() ? 'Combine into ' : 'Add to ') + one.job.job_number + '?' : one ? 'Open ' + one.number + '?' : 'Open ' + n + ' zips?';
+      const n = first.reduce((t, g) => t + g.zips.length, 0);
+      const title = one && choose(one) && numbers(one).length > 1 ? 'Open ' + n + ' zips as one project?'
+        : one && one.job ? (combining() ? 'Combine into ' : 'Add to ') + one.job.job_number + '?' : one ? 'Open ' + one.number + '?' : 'Open ' + n + ' zips?';
+      // zips of two projects that are both here already stay apart (Open project can't join two projects here)
+      const here = groups.filter((g) => g.job);
+      const apart = !into && sources.length > 1 && here.length > 1
+        ? '<div class="notice warn cmb-apart">' + UI.icon.info + '<div>' + U.esc(orList(here.map((g) => g.job.job_number)).replace(/ or ([^,]*)$/, ' and $1')) +
+          ' are already on this computer as separate projects, so each zip goes to its own. To make them one project, delete all but one of them, then open the zips again.</div></div>' : '';
       const names = (a) => (a.length <= 3 ? a.join(', ') : a.slice(0, 2).join(', ') + ' and ' + (a.length - 2) + ' more');
       const counts = (d) => U.plural((d.photos || []).length, 'photo') + ' in ' + U.plural((d.locations || []).length, 'location');
       const what = (z) => {
@@ -570,8 +595,8 @@
       };
       // the project, on a blue strip over its zips (hint: what to do, under it)
       const head = (g, hint) => {
-        const j = g.job || (g.setup || g.zips[0]).d.job;
-        return '<div class="cmb-head"><div class="cmb-headrow"><b>' + U.esc(j.job_number) + '</b><span class="grow">' + U.esc(j.title || [j.address, j.suburb].filter(Boolean).join(', ')) + '</span>' +
+        const j = shown(g);
+        return '<div class="cmb-head"><div class="cmb-headrow"><b>' + U.esc(j ? j.job_number : orList(numbers(g))) + '</b><span class="grow">' + U.esc(j ? j.title || [j.address, j.suburb].filter(Boolean).join(', ') : '') + '</span>' +
           '<span class="cmb-where">' + (g.job ? (g.job.archived_at ? 'Archived here' : 'On this computer') : 'New here') + '</span></div>' +
           (hint ? '<p class="cmb-hint">' + U.esc(hint) + '</p>' : '') + '</div>';
       };
@@ -583,11 +608,13 @@
         const when = at ? at.toLocaleDateString('en-AU', at.getFullYear() === new Date().getFullYear() ? { day: 'numeric', month: 'short' } : { day: 'numeric', month: 'short', year: 'numeric' }) +
           ', ' + at.toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit' }) : '';
         const text = (when ? 'Shared ' + when + ' · ' : '') + counts(z.d);
-        const setup = diff.map(([label, f]) => { const v = clip(norm(f(z.d.job, z.d))) || 'none'; return label ? label + ': ' + v : v; })
+        const setup = diff.map(([label, f]) => { const v = clip(norm(f(jobOf(z, g), dataOf(z, g)))) || 'none'; return label ? label + ': ' + v : v; })
           .filter((t) => t !== 'Inspected by: ' + z.who); // (it's who shared it, the name above)
+        const keep = mine(z, g); // the project here: ticking it keeps its setup as it is
         return '<button type="button" class="list-item cmb-row' + (on ? ' on' : '') + '" role="radio" aria-checked="' + on + '" data-lead="' + sources.indexOf(z) + '">' +
           '<span class="cmb-tick">' + UI.icon.check + '</span><span class="grow">' +
-          '<span class="cmb-name"><span class="title">' + U.esc(z.who) + '</span><span class="cmb-use">' + (on ? 'Using this setup' : 'Use this setup') + '</span></span>' +
+          '<span class="cmb-name"><span class="title">' + U.esc(z.who) + (keep ? ' <span class="cmb-here">On this computer</span>' : '') + '</span>' +
+          '<span class="cmb-use">' + (keep ? (on ? 'Keeping this setup' : 'Keep this setup') : on ? 'Using this setup' : 'Use this setup') + '</span></span>' +
           '<span class="meta">' + U.esc(text) + '</span>' +
           (setup.length ? '<span class="meta cmb-setup">' + U.esc(setup.join(' · ')) + '</span>' : '') +
           '</span></button>';
@@ -595,33 +622,37 @@
       const plainRow = (z) => '<div class="list-item"><span class="grow"><span class="title">' + U.esc(z.who) + '</span><div class="meta">' + U.esc(what(z)) + '</div>' +
         z.sum.warn.map(warn).join('') + '</span></div>';
       const section = (g) => {
-        if (!choose(g)) {
-          return '<section class="cmb-group">' + head(g) + '<div class="list">' + inOrder(g.zips).map(plainRow).join('') + '</div>' +
-            (g.job && g.job.archived_at && g.zips.some((z) => z.sum.photos) ? warn('It’s archived. New photos bring it back to Projects' + (g.job.status === 'issued' ? ' for review.' : '.')) : '') + '</section>';
-        }
-        const diff = SETUP.filter(([, f]) => new Set(g.zips.map((z) => norm(f(z.d.job, z.d)))).size > 1);
+        const arch = g.job && g.job.archived_at && g.zips.some((z) => z.sum.photos) ? warn('It’s archived. New photos bring it back to Projects' + (g.job.status === 'issued' ? ' for review.' : '.')) : '';
+        const lasers = !into && g.zips.length > 1 ? funnel(g) : '';
+        if (!choose(g)) return '<section class="cmb-group">' + head(g) + '<div class="list">' + inOrder(g.zips).map(plainRow).join('') + '</div>' + arch + lasers + '</section>';
+        const diff = SETUP.filter(([, f]) => new Set(g.zips.map((z) => norm(f(jobOf(z, g), dataOf(z, g))))).size > 1);
         const same = diff.length ? '.' : g.zips.length === 2 ? ', and both are the same.' : ', and they’re all the same.';
         // (waiting: until one's ticked, the boxes pulse)
         return '<section class="cmb-group">' + head(g, 'Tick the setup to use. It’s just for the project’s details' + same) +
           '<div class="list cmb-picks' + (ticked(g) ? '' : ' waiting') + '" role="radiogroup" aria-label="The setup to use">' + inOrder(g.zips).map((z) => tickRow(z, g, diff)).join('') + '</div>' +
-          funnel(g) + '</section>';
+          arch + lasers + '</section>';
       };
       // What the project gets, drawn as the new-project wizard's laser: a mint beam from each zip (left to right as the zips are
-      // listed, each with its photos) lands on the total: every photo from every zip, one that's in more than one zip once (as last
-      // shared). It fires when the sheet opens; ticking a setup draws it again without the firing (drawn).
+      // listed, each with its photos) lands on the photos the project ends up with: every photo from every zip, one that's in more
+      // than one zip once (as last shared), with those already in it for a project that's here. It fires when the sheet opens;
+      // ticking a setup draws it again without the firing (drawn).
       const funnel = (g) => {
         const zs = inOrder(g.zips), N = zs.length, W = 400, H = 64, mid = W / 2;
         const all = new Set(), twice = new Set();
         zs.forEach((z) => (z.d.photos || []).forEach((p) => (all.has(p.id) ? twice.add(p.id) : all.add(p.id))));
-        const n = all.size, k = twice.size, both = N === 2;
-        const sub = !k ? 'Every photo from ' + (both ? 'both zips' : 'the ' + N + ' zips') + '.'
-          : k === n && both ? 'Both zips have the same ' + U.plural(n, 'photo') + ', so each comes in once.'
+        const here = g.job ? L.store.photos(g.job.id).length : 0, fresh = zs.reduce((t, z) => t + z.sum.photos, 0), n = here + fresh;
+        const k = twice.size, u = all.size, both = N === 2;
+        const sub = g.job ? (fresh ? U.plural(fresh, 'new photo') + (here ? ', with the ' + here + ' already here.' : '.') : 'Nothing new: ' + (here === 1 ? 'it’s' : 'they’re all') + ' already here.')
+          : !k ? 'Every photo from ' + (both ? 'both zips' : 'the ' + N + ' zips') + '.'
+          : k === u && both ? 'Both zips have the same ' + U.plural(u, 'photo') + ', so each comes in once.'
           : k + (k === 1 ? ' is' : ' are') + ' in ' + (both ? 'both zips' : 'more than one zip') + ', so ' + (k === 1 ? 'it comes' : 'they come') + ' in once.';
-        // a beam's label: the person (when they differ) and the time it was shared (when someone shared more than once), and its photos
-        const who = zs.map((z) => z.who);
+        // a beam's label: the person and the project number (each when they differ), the time it was shared (when the same person
+        // shared the same project more than once), and its photos
+        const who = zs.map((z) => z.who), num = zs.map((z) => lc(z.d.job.job_number));
         const when = (x) => new Date(x).toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit' });
-        const label = (z) => {
-          const pre = [new Set(who).size > 1 ? z.who.split(/\s+/)[0] : '', who.filter((w) => w === z.who).length > 1 && z.d.exported_at ? when(z.d.exported_at) : ''].filter(Boolean).join(' ');
+        const label = (z, i) => {
+          const pre = [new Set(who).size > 1 ? z.who.split(/\s+/)[0] : '', new Set(num).size > 1 ? norm(z.d.job.job_number) : '',
+            zs.filter((y, j) => who[j] === who[i] && num[j] === num[i]).length > 1 && z.d.exported_at ? when(z.d.exported_at) : ''].filter(Boolean).join(' ');
           return (pre ? pre + ' · ' : '') + (z.d.photos || []).length;
         };
         const xs = zs.map((z, i) => (N === 1 ? mid : W * (0.2 + (0.6 * i) / (N - 1))));
@@ -631,15 +662,15 @@
             '<circle class="cmb-dot" cx="' + x + '" cy="3" r="3.5" style="--k:' + i + '"/>';
         };
         return '<div class="cmb-funnel' + (drawn ? ' still' : '') + '">' +
-          '<div class="cmb-tops">' + zs.map((z, i) => '<span class="cmb-top" style="left:' + (xs[i] / W) * 100 + '%;--k:' + i + '">' + U.esc(label(z)) + '</span>').join('') + '</div>' +
+          '<div class="cmb-tops">' + zs.map((z, i) => '<span class="cmb-top" style="left:' + (xs[i] / W) * 100 + '%;--k:' + i + '">' + U.esc(label(z, i)) + '</span>').join('') + '</div>' +
           '<svg class="cmb-beams" viewBox="0 0 ' + W + ' ' + H + '" aria-hidden="true">' + xs.map(beam).join('') + '</svg>' +
-          '<div class="cmb-sum"><b data-n="' + n + '">' + n + '</b><span>' + (n === 1 ? 'photo comes in' : 'photos come in') + '</span></div>' +
+          '<div class="cmb-sum"><b data-n="' + n + '">' + n + '</b><span>' + (g.job ? (n === 1 ? 'photo in the project' : 'photos in the project') : n === 1 ? 'photo comes in' : 'photos come in') + '</span></div>' +
           '<p class="small muted cmb-sub">' + U.esc(sub) + '</p></div>';
       };
       const html = () => {
-        const shown = groups.slice().sort((a, b) => Math.min(...a.zips.map((z) => at.get(z))) - Math.min(...b.zips.map((z) => at.get(z))));
-        return (combining() ? '<p class="muted cmb-intro">Locations with the same name become one, and photos with the same comment are one item. The photo and item numbers run again from 1 for the whole project.</p>' : '') +
-          shown.map(section).join('') +
+        const order = groups.slice().sort((a, b) => Math.min(...a.zips.map((z) => at.get(z))) - Math.min(...b.zips.map((z) => at.get(z))));
+        return apart + (combining() ? '<p class="muted cmb-intro">Locations with the same name become one, and photos with the same comment are one item. The photo and item numbers run again from 1 for the whole project.</p>' : '') +
+          order.map(section).join('') +
           (bad && bad.length ? '<p class="small muted cmb-bad">Left out, not a Lapis project: ' + U.esc(bad.join(', ')) + '</p>' : '') +
           '<div class="row cmb-acts">' + (combining() && !into ? '<button type="button" class="btn btn-ghost" data-sep>Keep separate</button>' : '<button type="button" class="btn btn-ghost" data-no>Cancel</button>') +
             '<button type="button" class="btn btn-primary" data-yes' + (ready() ? '' : ' disabled') + '>' + (combining() ? 'Combine' : groups.some((g) => !g.job) ? 'Open' : 'Add photos') + '</button></div>';

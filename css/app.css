@@ -407,6 +407,10 @@ a.pin:hover::after { border-top-color: var(--navy); }
 .cmb-row.on .cmb-tick { background: var(--blue); box-shadow: 0 0 0 4px rgba(31,104,219,.18); }
 .cmb-row.on .cmb-tick .ic { opacity: 1; }
 .cmb-name { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.cmb-here { display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: 99px; background: var(--blue-50); color: var(--blue-dark);
+  font-size: 11px; font-weight: 500; letter-spacing: .06em; text-transform: uppercase; vertical-align: 1px; }
+.cmb-row.on .cmb-here { background: #fff; }
+.cmb-apart { margin: 0 0 16px; font-size: 14px; }
 .cmb-use { flex: none; font-size: 13px; font-weight: 500; color: var(--blue); white-space: nowrap; }
 .cmb-row.on .cmb-use { color: var(--navy); }
 @media (max-width: 480px) { .cmb-use { display: none; } }

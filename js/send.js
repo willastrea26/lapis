@@ -11,10 +11,11 @@
    It's saved to Dropbox from the Share menu (named with the person's initials: "… - ST.zip"); the PDF can be shared on its own to email.
    The computer opens the zip (Open project) to review the job. Nothing on the computer is ever replaced: a zip of a project
    that's already here adds just the photos that aren't here yet (the iPad shared again), and other people's zips of the same
-   project (the same project number, set up on their own iPads) are combined into it: just their photos come in, locations with the
-   same name become one, and the photo and item numbers are worked out again for the whole project. The project's details stay as
-   the zip that opened it had them (opened together, the one ticked as the setup to use: it gives just the details, and every
-   zip's photos come in, a photo in more than one zip once, as its newest share has it). Open project takes several
+   project (the same project number, set up on their own iPads, or any zips opened together, whatever their numbers) are combined
+   into it: just their photos come in, locations with the same name become one, and the photo and item numbers are worked out again
+   for the whole project. The project's details stay as the zip that opened it had them (opened together, the one ticked as the
+   setup to use: it gives just the details, and every zip's photos come in, a photo in more than one zip once, as its newest share
+   has it). Open project takes several
    zips at once and says what each brings before anything changes; Add more photos (the project's Photos tab) does the same for
    one zip, or the folder it unzips to. Finish and archive saves the job's folder (the final report and the Photos folder) into
    the Dropbox folder chosen on the computer, which the Dropbox app uploads, in place of the zips. */
@@ -264,10 +265,12 @@
   };
 
   // Sorts what's being brought in by project. sources: [{ name, d, file or all }]; into: the project they all go into (Add more
-  // photos), or null (Open project: each goes where it belongs); lead: the zips ticked as the setup to use for a project new here.
-  // Returns [{ job (null: a project new here), zips, setup (a new project's ticked zip) }], each zip with who shared it, how it
-  // comes in ('new': it opens the project; 'same': the project's own zip, or one already combined into it; 'combine': another
-  // person's copy) and sum, what it brings (SEND.preview).
+  // photos), or null (Open project); lead: the zips ticked as the setup to use. Zips opened together (Open project) are one
+  // project, whatever their project numbers (each iPad may have typed it its own way): the project here one of them belongs to,
+  // or a new one. Only zips of two different projects that are both here already stay apart (each goes to its own).
+  // Returns [{ job (null: a project new here), zips, setup (the ticked zip) }], each zip with who shared it, how it comes in
+  // ('new': it opens the project; 'same': the project's own zip, or one already combined into it; 'combine': another copy of
+  // it) and sum, what it brings (SEND.preview).
   SEND.arrange = (sources, into, lead) => {
     // the ticked zip's copy of the project first, then the copy set up first; each iPad's newest share before its older ones, so
     // a photo shared more than once comes in as last shared (the ticked zip, if it's an older share, gives just the details)
@@ -275,29 +278,34 @@
     const ticked = (z) => (firstJobs.has(z.d.job.id) ? 0 : 1);
     const list = sources.slice().sort((a, b) => ticked(a) - ticked(b) || String(a.d.job.created_at || '').localeCompare(String(b.d.job.created_at || ''))
       || String(b.d.exported_at || '').localeCompare(String(a.d.exported_at || '')));
-    const groups = [];
     for (const z of list) {
       z.who = SEND.sender(z.d);
-      let t;
       if (into) {
         const same = z.d.job.id === into.id || (into.merged_ids || []).includes(z.d.job.id);
         if (!same && key(z.d.job.job_number) !== key(into.job_number)) {
           throw new Error('That’s ' + (z.d.job.job_number || 'another project') + (z.d.job.title ? ' (' + z.d.job.title + ')' : '') + ', not ' + into.job_number + '.');
         }
-        t = { job: into };
-      } else t = SEND.target(z.d);
+        z.t = { job: into };
+      } else z.t = SEND.target(z.d);
+    }
+    const here = [];
+    for (const z of list) if (z.t && !here.some((j) => j.id === z.t.job.id)) here.push(z.t.job);
+    const one = !into && list.length > 1 && here.length <= 1;
+    const groups = [];
+    for (const z of list) {
+      const t = one ? (here[0] ? { job: here[0] } : null) : z.t;
       let g;
       if (t) {
         g = groups.find((x) => x.job && x.job.id === t.job.id);
-        if (!g) groups.push(g = { job: t.job, ids: new Set([t.job.id].concat(t.job.merged_ids || [])), zips: [] });
+        if (!g) groups.push(g = { job: t.job, ids: new Set([t.job.id].concat(t.job.merged_ids || [])), zips: [], setup: null });
         z.how = g.ids.has(z.d.job.id) ? 'same' : 'combine';
       } else {
-        // a project new to this device: the other zips with its number are combined into it
-        g = groups.find((x) => !x.job && (x.ids.has(z.d.job.id) || (key(x.number) && key(x.number) === key(z.d.job.job_number))));
+        // a project new to this device: the other zips opened with it (or with its number) are combined into it
+        g = one ? groups[0] : groups.find((x) => !x.job && (x.ids.has(z.d.job.id) || (key(x.number) && key(x.number) === key(z.d.job.job_number))));
         if (!g) groups.push(g = { job: null, number: z.d.job.job_number, ids: new Set(), zips: [], setup: null });
         z.how = !g.zips.length ? 'new' : g.ids.has(z.d.job.id) ? 'same' : 'combine';
-        if (lead && lead.has(z)) g.setup = z;
       }
+      if (lead && lead.has(z)) g.setup = z;
       g.ids.add(z.d.job.id);
       g.zips.push(z);
     }
@@ -393,6 +401,30 @@
     if (fresh.length || add.length) job.updated_at = U.nowISO();
     await s.saveQuiet('jobs', job);
     return { added: fresh.length, kept: (d.photos || []).length - fresh.length, joined, locs: add.map((l) => l.name), who: SEND.sender(d) };
+  };
+
+  // ---- the setup ticked from another copy of a project that's here (Open project, several zips): the project takes its details ----
+  // Just the project's details: its number, address and site, client, owner, survey, access, date, who inspected, the works and
+  // notes, and pre- or post-construction (with the pre-construction survey it's linked to: the before photos' pictures come from the
+  // zip as it's combined in). Everything else here stays: the photos and comments, the report's settings, who reports and approves.
+  const SETUP_KEYS = ['job_number', 'title', 'address', 'suburb', 'state', 'postcode', 'client_name', 'property_owner', 'survey_type', 'access',
+    'inspection_date', 'works_description', 'additional_notes', 'latitude', 'longitude', 'site_boundary', 'site_query', 'site_approx', 'travel_km', 'travel_min'];
+  SEND.useSetup = async (job, d) => {
+    const s = S();
+    const who = await teamFrom(d);
+    SETUP_KEYS.forEach((k) => { job[k] = d.job[k] == null ? null : d.job[k]; });
+    job.surveyor_id = who(d.job.surveyor_id) || job.surveyor_id;
+    job.client_id = null; await clientFor(job);
+    const pre = (j) => (j.pre && j.pre.job_id) || '';
+    if (job.report_kind !== d.job.report_kind || pre(job) !== pre(d.job)) {
+      const keep = new Set((d.job.before || []).map((b) => b.id));
+      for (const b of L.before.list(job)) if (!keep.has(b.id)) await s.delFile('photos', L.before.path(job, b));
+      for (const p of s.photos(job.id)) if (p.pre_id && !keep.has(p.pre_id)) { p.pre_id = null; p.change = null; await s.saveQuiet('photos', p); }
+      job.report_kind = d.job.report_kind || 'pre_construction'; job.pre = d.job.pre || null; job.before = d.job.before || [];
+    }
+    if (d.job.id !== job.id && !(job.merged_ids || []).includes(d.job.id)) job.merged_ids = (job.merged_ids || []).concat(d.job.id);
+    job.updated_at = U.nowISO();
+    await s.saveQuiet('jobs', job);
   };
 
   // ---- Open project: a zip's project, new to this device (the computer opening what an iPad sent). Resolves to the job. ----
