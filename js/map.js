@@ -31,21 +31,47 @@
     .then(() => window.L) // Leaflet's own global; Lapis keeps to window.Lapis, so the two never clash
     .catch((e) => { ready = null; throw e; }));
 
-  // a group of photos taken close together: a circle with how many
-  const dot = (LF, n) => {
+  // a group of photos taken close together: a circle with how many (ring: Colour by device, the share from each device around it)
+  const dot = (LF, n, ring) => {
     const s = n < 10 ? 38 : n < 100 ? 44 : 50;
-    return LF.divIcon({ html: '<span>' + n + '</span>', className: 'pmap-dot', iconSize: [s, s] });
+    return LF.divIcon({ html: (ring ? '<i class="pmap-ring" style="background:' + ring + '"></i>' : '') + '<span>' + n + '</span>',
+      className: 'pmap-dot' + (ring ? ' tinted' : ''), iconSize: [s, s] });
   };
-  // one photo: a blue pin whose tip sits exactly where it was taken
+  // one photo: a pin whose tip sits exactly where it was taken (blue, or its device's colour)
   const PIN = '<svg viewBox="0 0 28 40" aria-hidden="true"><path d="M14 1.5C7.1 1.5 1.5 7 1.5 13.9c0 8.9 11 22.6 11.5 23.2a1.3 1.3 0 0 0 2 0c.5-.6 11.5-14.3 11.5-23.2C26.5 7 20.9 1.5 14 1.5z"/><circle cx="14" cy="14" r="4.6"/></svg>';
-  const pin = (LF) => LF.divIcon({ html: PIN, className: 'pmap-pin', iconSize: [28, 40], iconAnchor: [14, 38], popupAnchor: [0, -44] }); // anchor = the pin's tip; the popup sits just above the pin
+  const pin = (LF, colour) => LF.divIcon({ html: colour ? PIN.replace('<svg ', '<svg style="--pin:' + colour + '" ') : PIN, className: 'pmap-pin',
+    iconSize: [28, 40], iconAnchor: [14, 38], popupAnchor: [0, -44] }); // anchor = the pin's tip; the popup sits just above the pin
 
-  const popup = (p, n) => {
+  // Colour by device: the devices a project's photos came from. Each iPad sets the job up as its own copy, and each photo keeps the
+  // copy it was taken in (photo.copy_id; who shared it and its number: job.copies). Named by who shared it, with the project
+  // number (or iPad 1, 2) when one person used more than one. Photos brought in before Lapis kept this: Not sorted yet, in grey.
+  const COLOURS = ['#1F68DB', '#00C99A', '#F29D0C', '#E5487A', '#8A63F0', '#0FA3C7'];
+  const devicesOf = (job, photos) => {
+    const copies = job.copies || {}, seen = [];
+    photos.forEach((p) => { const k = p.copy_id || ''; if (!seen.includes(k)) seen.push(k); });
+    const list = Object.keys(copies).filter((k) => seen.includes(k)).concat(seen.filter((k) => k && !copies[k]), seen.includes('') ? [''] : []);
+    const who = (k) => (copies[k] && copies[k].who) || 'Someone', num = (k) => (copies[k] && copies[k].number) || '';
+    return list.map((k, i) => {
+      let name = k ? who(k) : 'Not sorted yet';
+      const same = list.filter((x) => x && who(x) === who(k));
+      if (k && same.length > 1) name += ' · ' + (num(k) && new Set(same.map(num)).size === same.length ? num(k) : 'iPad ' + (same.indexOf(k) + 1));
+      return { k, name, colour: k ? COLOURS[i % COLOURS.length] : '#8A96A8', photos: photos.filter((p) => (p.copy_id || '') === k) };
+    });
+  };
+  // a group's ring: each device's share of its photos, in the devices' colours
+  const ringOf = (devs, markers) => {
+    let at = 0;
+    const parts = devs.map((d) => ({ c: d.colour, n: markers.filter((m) => m.options.dev === d.k).length })).filter((x) => x.n);
+    return 'conic-gradient(' + parts.map((x) => { const a = at; at += (x.n / markers.length) * 100; return x.c + ' ' + a + '% ' + at + '%'; }).join(', ') + ')';
+  };
+
+  const popup = (p, n, dev) => {
     const loc = L.store.get('locations', p.location_id);
     return '<div class="pmap-pop"><img data-photo-src="' + p.id + '" alt="">' +
       '<div class="pmap-pop-t"><b>Photo ' + n + '</b> · ' + U.esc(loc ? loc.name : 'No location') + '</div>' +
       '<div class="pmap-pop-c">' + (p.comment ? U.esc(p.comment) : '<span class="muted">No comment yet</span>') + '</div>' +
       '<div class="pmap-pop-m">' + U.fmtDateTime(p.taken_at) + (p.gps_accuracy_m ? ' · within ' + Math.round(p.gps_accuracy_m) + ' m' : '') + '</div>' +
+      (dev ? '<div class="pmap-pop-d"><i style="background:' + dev.colour + '"></i>' + U.esc(dev.name) + '</div>' : '') +
       '<a class="pmap-pop-go" href="#/photo/' + p.id + '">Open photo' + UI.icon.arrow + '</a></div>';
   };
 
@@ -56,17 +82,37 @@
       const order = S.reportOrder(job.id);
       const located = order.map((p, i) => ({ p, n: i + 1 })).filter((x) => x.p.latitude != null && x.p.longitude != null);
       const missing = order.length - located.length;
+      // Colour by device: offered when the photos came from more than one device (or a combined project's photos aren't sorted yet)
+      const devs = devicesOf(job, order), devOf = new Map(devs.map((d) => [d.k, d]));
+      const canTint = devs.length > 1 || (devs.length === 1 && !devs[0].k && (job.merged_ids || []).length > 0);
+      let tint = canTint && localStorage.getItem('lapis.map-by-device') === '1';
+      const onMap = (d) => {
+        const n = d.photos.length, m = d.photos.filter((p) => p.latitude != null && p.longitude != null).length;
+        return m === n ? String(n) : m ? m + ' of ' + n + ' on the map' : n + ', none on the map';
+      };
+      // the key: what a pin and a circle mean, and with Colour by device, each device's colour
+      const key = () => '<div class="pmap-key' + (tint ? ' tint' : '') + '"><span>' + PIN + 'One photo</span><span><i class="pmap-key-dot">2</i>Photos taken close together</span>' +
+        (canTint ? '<button type="button" class="pmap-tint" role="switch" aria-checked="' + tint + '"><i></i>Colour by device</button>' +
+          (tint ? devs.map((d) => '<span class="pmap-dev"><i style="background:' + d.colour + '"></i><b>' + U.esc(d.name) + '</b><em>' + onMap(d) + '</em></span>').join('') +
+            (devOf.has('') ? '<p class="pmap-note">To sort these, open the iPads’ zips again (Open project). Nothing else changes.</p>' : '') : '') : '') + '</div>';
       el.innerHTML = '<p class="small muted pmap-sum">' +
         (order.length ? U.plural(located.length, 'photo') + ' on the map' + (missing ? ' · ' + missing + ' without a location' : '')
           : 'No photos yet. Each photo records where it was taken, and shows up here.') + '</p>' +
         '<div class="pmap"><div class="pmap-canvas"></div>' +
           '<div class="pmap-toggle" role="group" aria-label="Map type"><button type="button" data-layer="map">Map</button><button type="button" data-layer="satellite" class="on">Satellite</button></div>' +
-          // the key: what a pin and a circle mean
-          (located.length ? '<div class="pmap-key"><span>' + PIN + 'One photo</span><span><i class="pmap-key-dot">2</i>Photos taken close together</span></div>' : '') +
+          (located.length ? key() : '') +
           '<div class="pmap-status">' + (located.length ? 'Loading the map…' : 'No photo locations yet.') + '</div></div>';
       const status = el.querySelector('.pmap-status');
       if (!located.length) return null;
-      let map = null, gone = false;
+      let map = null, gone = false, draw = null;
+      el.querySelector('.pmap').addEventListener('click', (e) => {
+        if (!e.target.closest('.pmap-tint')) return;
+        tint = !tint;
+        localStorage.setItem('lapis.map-by-device', tint ? '1' : '0');
+        el.querySelector('.pmap-key').outerHTML = key();
+        el.querySelector('.pmap-tint').focus();
+        if (draw) draw();
+      });
       load().then((LF) => {
         if (gone || !el.isConnected) return;
         map = LF.map(el.querySelector('.pmap-canvas'), { zoomControl: false, maxZoom: 21 });
@@ -75,16 +121,23 @@
         Object.keys(LAYERS).forEach((k) => { tiles[k] = LF.tileLayer(LAYERS[k].url, { attribution: LAYERS[k].attr, maxNativeZoom: 19, maxZoom: 21 }); });
         let current = 'satellite';
         tiles[current].addTo(map);
-        const group = LF.markerClusterGroup({
-          showCoverageOnHover: false, maxClusterRadius: 44, spiderfyOnMaxZoom: true,
-          iconCreateFunction: (c) => dot(LF, c.getChildCount()),
-        });
-        located.forEach(({ p, n }) => {
-          const m = LF.marker([p.latitude, p.longitude], { icon: pin(LF), title: 'Photo ' + n });
-          m.bindPopup(() => popup(p, n), { maxWidth: 260, minWidth: 230, className: 'pmap-popup' });
-          group.addLayer(m);
-        });
-        map.addLayer(group);
+        // the pins and circles, drawn again when Colour by device is switched
+        let group = null;
+        draw = () => {
+          if (group) map.removeLayer(group);
+          group = LF.markerClusterGroup({
+            showCoverageOnHover: false, maxClusterRadius: 44, spiderfyOnMaxZoom: true,
+            iconCreateFunction: (c) => dot(LF, c.getChildCount(), tint ? ringOf(devs, c.getAllChildMarkers()) : ''),
+          });
+          located.forEach(({ p, n }) => {
+            const dv = devOf.get(p.copy_id || '');
+            const m = LF.marker([p.latitude, p.longitude], { icon: pin(LF, tint ? dv.colour : ''), title: 'Photo ' + n, dev: dv.k });
+            m.bindPopup(() => popup(p, n, devs.length > 1 ? dv : null), { maxWidth: 260, minWidth: 230, className: 'pmap-popup' });
+            group.addLayer(m);
+          });
+          map.addLayer(group);
+        };
+        draw();
         map.fitBounds(group.getBounds(), { padding: [48, 48], maxZoom: 19 });
         map.on('popupopen', (e) => UI.hydrate(e.popup.getElement()));
         status.remove();

@@ -470,6 +470,24 @@ a.pin:hover::after { border-top-color: var(--navy); }
 .pmap-key svg circle { fill: #fff; }
 .pmap-key-dot { display: grid; place-items: center; width: 18px; height: 18px; flex: none; border-radius: 50%; background: var(--navy); color: #fff;
   font-size: 10.5px; font-style: normal; font-weight: 500; box-shadow: 0 0 0 1.5px #fff, 0 0 0 3px var(--blue); }
+/* Colour by device: a switch in the key, then each device with its colour and photos */
+.pmap-tint { pointer-events: auto; display: flex; align-items: center; gap: 9px; margin: 3px -4px 0; padding: 6px 4px 2px; border: 0; border-top: 1px solid var(--line);
+  background: none; font: inherit; font-size: 12.5px; font-weight: 500; color: var(--navy); cursor: pointer; text-align: left; }
+.pmap-tint i { position: relative; width: 28px; height: 16px; flex: none; border-radius: 99px; background: #C9D3E0; transition: background .15s; }
+.pmap-tint i::after { content: ""; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,26,51,.3); transition: transform .15s; }
+.pmap-tint[aria-checked="true"] i { background: var(--blue); }
+.pmap-tint[aria-checked="true"] i::after { transform: translateX(12px); }
+.pmap-tint:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; border-radius: 4px; }
+.pmap-key .pmap-dev { gap: 8px; }
+.pmap-dev i { width: 12px; height: 12px; flex: none; margin: 0 3px; border-radius: 50%; box-shadow: 0 0 0 1.5px #fff, 0 0 0 2.5px rgba(0,26,51,.15); }
+.pmap-dev b { font-weight: 500; white-space: nowrap; }
+.pmap-dev em { margin-left: auto; padding-left: 10px; font-style: normal; color: var(--muted); white-space: nowrap; }
+.pmap-note { max-width: 220px; margin: 0; font-size: 11.5px; line-height: 1.35; color: var(--muted); }
+.pmap .pmap-dot.tinted { box-shadow: 0 0 0 2.5px #fff, 0 3px 10px 5px rgba(0,0,0,.3); }
+.pmap .pmap-ring { position: absolute; inset: -6px; border-radius: 50%; pointer-events: none;
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 3.6px), #000 calc(100% - 3.4px)); mask: radial-gradient(farthest-side, transparent calc(100% - 3.6px), #000 calc(100% - 3.4px)); }
+.pmap-pop-d { display: flex; align-items: center; gap: 6px; margin-top: 4px; font-size: 12.5px; color: var(--muted); }
+.pmap-pop-d i { width: 9px; height: 9px; border-radius: 50%; flex: none; }
 .pmap-status { position: absolute; inset: 0; display: grid; place-items: center; padding: 24px; text-align: center; color: var(--muted); font-size: 14.5px; }
 .pmap-toggle { position: absolute; z-index: 1000; left: 12px; top: 12px; display: flex; border-radius: 8px; overflow: hidden; background: #fff; box-shadow: 0 2px 8px rgba(0,26,51,.25); }
 .pmap-toggle button { border: 0; background: #fff; padding: 9px 18px; font: inherit; font-size: 15px; color: var(--muted); cursor: pointer; }
@@ -482,7 +500,7 @@ a.pin:hover::after { border-top-color: var(--navy); }
 /* one photo: a blue pin, its tip exactly on the spot it was taken */
 :is(.pmap, .smap-box, .pspot) .pmap-pin { cursor: pointer; filter: drop-shadow(0 2px 2.5px rgba(0,0,0,.45)); }
 :is(.pmap, .smap-box, .pspot) .pmap-pin svg { display: block; width: 100%; height: 100%; overflow: visible; }
-:is(.pmap, .smap-box, .pspot) .pmap-pin path { fill: var(--blue); stroke: #fff; stroke-width: 1.6; transition: fill .15s; }
+:is(.pmap, .smap-box, .pspot) .pmap-pin path { fill: var(--pin, var(--blue)); stroke: #fff; stroke-width: 1.6; transition: fill .15s; }
 :is(.pmap, .smap-box, .pspot) .pmap-pin circle { fill: #fff; }
 :is(.pmap, .smap-box, .pspot) .pmap-pin:hover path { fill: var(--navy); }
 /* the site box (New project, Details): a satellite map of the site, Draw site, and the drive from the office underneath.

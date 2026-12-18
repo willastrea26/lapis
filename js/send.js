@@ -200,6 +200,9 @@
     const p = (d.people || []).find((x) => x.id === (d.job.field_done_by || d.job.surveyor_id));
     return String(d.by || (p && p.full_name) || '').trim() || 'Someone';
   };
+  // Which iPad a photo came from: each iPad sets the job up as its own copy, so a photo keeps the id of the copy it was taken in
+  // (photo.copy_id), and the project keeps who shared each copy and its number (job.copies), for the map's Colour by device.
+  const copyOf = (d) => ({ who: SEND.sender(d), number: d.job.job_number || '' });
   // the project on this device a zip belongs to: the same project (or the one it's been combined into), or else one with the same
   // project number (another person's copy, to combine). Never a deleted one; an archived one only when nothing else matches.
   SEND.target = (d) => {
@@ -376,6 +379,10 @@
     const who = await teamFrom(d);
     const st = stateOf(job);
     const fresh = (d.photos || []).filter((p) => !known(st, p.id));
+    // this zip's photos already in the project from before photos kept which iPad they came from: they're sorted now
+    const ours = new Set((d.photos || []).map((p) => p.id));
+    for (const r of s.data.photos || []) if (r.job_id === job.id && !r.copy_id && ours.has(r.id)) { r.copy_id = d.job.id; await s.saveQuiet('photos', r); }
+    job.copies = Object.assign({}, job.copies, { [d.job.id]: copyOf(d) });
     const { add, joined, locOf } = placeLocations(st, d, fresh);
     let order = s.locations(job.id).reduce((n, l) => Math.max(n, l.sort_order || 0), 0);
     for (const l of add) await s.saveQuiet('locations', Object.assign({}, l, { job_id: job.id, sort_order: ++order, deleted_at: null }));
@@ -384,7 +391,7 @@
     for (let i = 0; i < fresh.length; i++) {
       if (onStep) onStep('Adding photo ' + (i + 1) + ' of ' + fresh.length, (i + 1) / fresh.length, i + 1, fresh.length);
       const p = fresh[i];
-      const row = Object.assign({}, p, { job_id: job.id, location_id: locOf(p.location_id), created_by: who(p.created_by) });
+      const row = Object.assign({}, p, { job_id: job.id, location_id: locOf(p.location_id), created_by: who(p.created_by), copy_id: p.copy_id || d.job.id });
       delete row.file; delete row.report_no;
       if (row.plan_id) { row.plan_id = planOf(row.plan_id); if (!row.plan_id) { row.plan_x = null; row.plan_y = null; } }
       if (row.pre_id && !before.has(row.pre_id)) { row.pre_id = null; row.change = null; }
@@ -438,7 +445,8 @@
     const who = await teamFrom(src === d ? d : { people: (d.people || []).concat(src.people || []) });
     // (a project that was itself combined keeps what it was combined from, and its other inspectors)
     const job = Object.assign({}, src.job, { id: d.job.id, org_id: s.org().id, opened_at: U.nowISO(), deleted_at: null, archived_at: null, archived_by: null,
-      merged_ids: src.job.merged_ids || [], same_as: src.job.same_as || {}, inspector_ids: (src.job.inspector_ids || []).map(who), zip_names: name ? [name] : [] });
+      merged_ids: src.job.merged_ids || [], same_as: src.job.same_as || {}, inspector_ids: (src.job.inspector_ids || []).map(who), zip_names: name ? [name] : [],
+      copies: { [d.job.id]: copyOf(d) } });
     ['surveyor_id', 'report_by_id', 'approver_id', 'created_by', 'field_done_by'].forEach((k) => { if (job[k]) job[k] = who(job[k]); });
     if (!s.get('report_templates', job.template_id)) job.template_id = (s.all('report_templates')[0] || {}).id;
     await clientFor(job);
@@ -456,7 +464,7 @@
     const photos = d.photos || [];
     for (let i = 0; i < photos.length; i++) {
       if (onStep) onStep('Photo ' + (i + 1) + ' of ' + photos.length, (i + 1) / photos.length, i + 1, photos.length);
-      const row = Object.assign({}, photos[i], { created_by: who(photos[i].created_by) });
+      const row = Object.assign({}, photos[i], { created_by: who(photos[i].created_by), copy_id: photos[i].copy_id || d.job.id });
       delete row.file; delete row.report_no;
       await s.saveQuiet('photos', row);
       await putPhoto(all, root, row, photos[i].file);
