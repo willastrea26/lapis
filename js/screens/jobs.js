@@ -478,6 +478,15 @@
       if (added && !r.people.includes(who)) r.people.push(who);
     };
     const made = new Map(); // projects opened this time, by id (Keep separate: each person's copy is its own)
+    // one bar for the lot: every photo brought in, across all the zips ("Photo 57 of 100", not two runs of 50). The total is what
+    // each zip was worked out to bring, put right as each zip says how many it actually has.
+    const expect = (z) => (z.sum ? z.sum.photos : (z.d.photos || []).length);
+    const zipsN = groups.reduce((t, g) => t + g.zips.length, 0);
+    let total = groups.reduce((t, g) => t + g.zips.reduce((u, z) => u + expect(z), 0), 0), done = 0, zi = 0;
+    const show = (k) => {
+      msg.textContent = 'Photo ' + Math.min(done + k, total) + ' of ' + total;
+      bar.style.width = (total ? Math.round((Math.min(done + k, total) / total) * 100) : 100) + '%';
+    };
     try {
       for (const g of groups) {
         let main = g.job;
@@ -488,8 +497,13 @@
           await SEND.useSetup(main, g.setup.d);
         }
         for (const z of g.zips) {
-          const step = (t, f) => { msg.textContent = z.who + ': ' + U.lowerFirst(t); if (f != null) bar.style.width = Math.round(f * 100) + '%'; };
-          step('reading the zip', 0);
+          let seen = expect(z), count = 0;
+          const step = (t, f, k, n) => {
+            if (n == null) { msg.textContent = t; return; }
+            if (n !== seen) { total += n - seen; seen = n; }
+            count = k; show(k);
+          };
+          msg.textContent = zipsN > 1 ? 'Reading zip ' + ++zi + ' of ' + zipsN + '…' : 'Reading the zip…';
           const all = z.all || await L.zip.read(z.file);
           const zipName = z.name || null; // a zip's name (none for a folder), so Finish and archive can clear it from Dropbox
           const own = separate && !base.has(z.d.job.id); // Keep separate: another person's copy opens as a project of its own
@@ -504,6 +518,7 @@
             const r = await SEND.combine(to, all, zipName, step);
             note(to, false, r.added, r.kept, r.who);
           }
+          total += count - seen; done += count; // (a zip that brought fewer than worked out: the total comes down)
         }
       }
     } catch (e) {

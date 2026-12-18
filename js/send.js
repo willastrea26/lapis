@@ -382,7 +382,7 @@
     const planOf = await placePlans(job, all, root, d, st, fresh);
     const before = await beforeFiles(job, all, root);
     for (let i = 0; i < fresh.length; i++) {
-      if (onStep) onStep('Adding photo ' + (i + 1) + ' of ' + fresh.length, (i + 1) / fresh.length);
+      if (onStep) onStep('Adding photo ' + (i + 1) + ' of ' + fresh.length, (i + 1) / fresh.length, i + 1, fresh.length);
       const p = fresh[i];
       const row = Object.assign({}, p, { job_id: job.id, location_id: locOf(p.location_id), created_by: who(p.created_by) });
       delete row.file; delete row.report_no;
@@ -455,7 +455,7 @@
     for (const l of d.locations || []) await s.saveQuiet('locations', l);
     const photos = d.photos || [];
     for (let i = 0; i < photos.length; i++) {
-      if (onStep) onStep('Photo ' + (i + 1) + ' of ' + photos.length, (i + 1) / photos.length);
+      if (onStep) onStep('Photo ' + (i + 1) + ' of ' + photos.length, (i + 1) / photos.length, i + 1, photos.length);
       const row = Object.assign({}, photos[i], { created_by: who(photos[i].created_by) });
       delete row.file; delete row.report_no;
       await s.saveQuiet('photos', row);
