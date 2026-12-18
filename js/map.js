@@ -90,10 +90,20 @@
         const n = d.photos.length, m = d.photos.filter((p) => p.latitude != null && p.longitude != null).length;
         return m === n ? String(n) : m ? m + ' of ' + n + ' on the map' : n + ', none on the map';
       };
+      // why a device's photos aren't on the map: the reason its camera kept (the most common first, with how many when there's more than one)
+      const whyOff = (d) => {
+        const off = d.photos.filter((p) => p.latitude == null || p.longitude == null);
+        if (!off.length) return '';
+        const by = new Map();
+        off.forEach((p) => { const k = WHY_KEY[p.gps_issue] ? p.gps_issue : 'other'; by.set(k, (by.get(k) || 0) + 1); });
+        const list = [...by.entries()].sort((a, b) => b[1] - a[1]);
+        return '<p class="pmap-why">' + (list.length === 1 ? 'Why: ' + U.esc(WHY_KEY[list[0][0]])
+          : list.map(([k, n]) => '<b>' + n + '</b> ' + U.esc(WHY_KEY[k])).join('<br>')) + '</p>';
+      };
       // the key: what a pin and a circle mean, and with Colour by device, each device's colour
       const key = () => '<div class="pmap-key' + (tint ? ' tint' : '') + '"><span>' + PIN + 'One photo</span><span><i class="pmap-key-dot">2</i>Photos taken close together</span>' +
         (canTint ? '<button type="button" class="pmap-tint" role="switch" aria-checked="' + tint + '"><i></i>Colour by device</button>' +
-          (tint ? devs.map((d) => '<span class="pmap-dev"><i style="background:' + d.colour + '"></i><b>' + U.esc(d.name) + '</b><em>' + onMap(d) + '</em></span>').join('') +
+          (tint ? devs.map((d) => '<span class="pmap-dev"><i style="background:' + d.colour + '"></i><b>' + U.esc(d.name) + '</b><em>' + onMap(d) + '</em></span>' + whyOff(d)).join('') +
             (devOf.has('') ? '<p class="pmap-note">To sort these, open the iPads’ zips again (Open project). Nothing else changes.</p>' : '') : '') : '') + '</div>';
       el.innerHTML = '<p class="small muted pmap-sum">' +
         (order.length ? U.plural(located.length, 'photo') + ' on the map' + (missing ? ' · ' + missing + ' without a location' : '')
@@ -195,6 +205,15 @@
     unsupported: 'The device that took it doesn’t give its location to Lapis.',
     library: 'Added from the photo library, and the photo had no location in it.',
     other: 'The device didn’t give Lapis a position for this one.',
+  };
+  // the same, for a device's photos together (Colour by device, in the map's key)
+  const WHY_KEY = {
+    denied: 'Location was blocked for Lapis on that iPad. On it: Settings › Privacy & Security › Location Services › Safari Websites › While Using the App.',
+    unavailable: 'The iPad couldn’t work out where it was (no GPS, mobile or Wi-Fi signal).',
+    waiting: 'The iPad was still finding its position, and didn’t get it within a minute.',
+    unsupported: 'That device doesn’t give its location to Lapis.',
+    library: 'Added from the photo library, with no location in them.',
+    other: 'The iPad didn’t give Lapis a position for them.',
   };
 
   // ---------- the site box: a small satellite map of a project's site (New project, and a project's Details) ----------
