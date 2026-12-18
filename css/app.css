@@ -1720,6 +1720,23 @@ button.share-opt.main { background: var(--blue-50); }
 .pdf-progress .bar { height: 8px; margin: 6px 0 10px; }
 .pdf-progress .bar i { display: block; height: 100%; background: var(--blue); border-radius: inherit; transition: width .25s ease; }
 .pdf-progress p { margin: 0; }
+/* opening zips: the survey instrument fires the mint laser across as the photos come in (like the New project wizard's steps) */
+.lz-track { position: relative; height: var(--ih); margin: 4px 0 12px; --ih: 84px; }
+.lz-inst { position: absolute; left: 0; top: 0; height: var(--ih); width: auto; transform: scaleX(-1); pointer-events: none; }
+.lz-emit, .lz-rail { left: calc(var(--ih) * .85 * .606); top: calc(var(--ih) * .4375); }
+.lz-emit { z-index: 2; }
+.lz-rail { position: absolute; right: 9px; height: 0; }
+.lz-line { position: absolute; left: 22px; right: 0; top: -3px; height: 6px; border-radius: 3px; background: #E6ECF4; }
+.lz-end { position: absolute; right: -7px; top: -7px; width: 14px; height: 14px; border-radius: 50%; background: #DCE3EE; }
+.pdf-progress.lz .bar { position: absolute; left: 0; right: 0; top: -1.5px; height: 3px; margin: 0; background: none; border-radius: 2px; overflow: visible; }
+.pdf-progress.lz .bar i { position: relative; min-width: 12px; border-radius: 2px; background-color: var(--green); box-shadow: 0 0 10px 1px rgba(0,237,181,.65);
+  background-image: linear-gradient(90deg, rgba(255,255,255,0), #fff, rgba(255,255,255,0)); background-size: 60px 100%; background-repeat: no-repeat;
+  animation: lz-pulse 1.8s linear infinite; transition: width .4s cubic-bezier(.3,.7,.2,1); }
+/* where the laser lands: the target ring, pinging as it moves */
+.pdf-progress.lz .bar i::after { content: ""; position: absolute; right: -9px; top: 50%; width: 18px; height: 18px; margin-top: -9px; box-sizing: border-box; border-radius: 50%;
+  background: radial-gradient(circle, var(--green) 0 3px, #fff 3.5px); border: 2px solid var(--green); animation: lz-ping 1.6s ease-out infinite; }
+@keyframes lz-pulse { from { background-position: -60px 0; } to { background-position: calc(100% + 60px) 0; } }
+@keyframes lz-ping { 0% { box-shadow: 0 0 0 0 rgba(0,237,181,.6), 0 0 10px rgba(0,237,181,.55); } 100% { box-shadow: 0 0 0 12px rgba(0,237,181,0), 0 0 10px rgba(0,237,181,.55); } }
 .pdf-stage { position: fixed; left: -12000px; top: 0; width: 794px; pointer-events: none; z-index: -1; }
 .pdf-stage section.rp { margin: 0 !important; box-shadow: none !important; transform: none !important; }
 /* the PDF maker draws this font's text a few pixels lower than the browser does: give the tight boxes room underneath */

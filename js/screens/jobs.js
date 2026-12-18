@@ -432,7 +432,10 @@
     inp.onchange = () => { const files = Array.from(inp.files || []); if (files.length) L.screens.openZips(files); };
     inp.click();
   };
-  const progress = (text) => '<div class="pdf-progress"><span class="bar"><i style="width:0%"></i></span><p class="small muted" data-msg>' + U.esc(text) + '</p></div>';
+  // the loading bar: the new-project wizard's survey instrument, its mint laser reaching across as the photos come in (.bar i: how far)
+  const progress = (text) => '<div class="pdf-progress lz"><div class="lz-track" aria-hidden="true"><img class="lz-inst" src="assets/art/survey-a.png" alt="">' +
+    '<span class="sc-dot lz-emit"></span><div class="lz-rail"><span class="lz-line"></span><span class="lz-end"></span><span class="bar"><i style="width:0%"></i></span></div></div>' +
+    '<p class="small muted" data-msg>' + U.esc(text) + '</p></div>';
   // each zip's job data first (quick, without the photos), then bringIn says what each brings and brings them in
   L.screens.openZips = async function (files) {
     const s = UI.sheet({ title: files.length > 1 ? 'Opening ' + files.length + ' zips' : 'Opening ' + files[0].name, body: progress('Reading the zip…') });
