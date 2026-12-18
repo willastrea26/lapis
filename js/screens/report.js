@@ -214,7 +214,7 @@
     const photoBox = (p, n, o) => {
       o = o || {};
       const loc = S.get('locations', p.location_id);
-      const time = RS.cap_time && p.taken_at ? U.fmtDate(p.taken_at) : ''; // the date taken (no time)
+      const time = RS.cap_time && p.taken_at ? U.fmtDateTime(p.taken_at) : ''; // the date and time taken
       return '<div class="rp-photo"' + (o.h ? ' style="height:' + o.h + 'px"' : '') + '>' +
         '<div class="img"' + (o.w ? ' style="width:' + o.w + 'px;height:' + o.ih + 'px"' : '') + '><img data-photo-src="' + p.id + '" data-variant="report" alt=""></div><div class="cap">' +
         '<div class="hd"><span class="ph">Photo ' + n + '</span>' + (RS.cap_location ? '<span class="loc">' + esc(loc ? loc.name : 'No location') + '</span>' : '') +
@@ -231,7 +231,7 @@
       return '<div class="rp-photo rp-before"><div class="img"><img data-before-src="' + esc(b.id) + '" data-job="' + job.id + '" alt=""></div><div class="cap">' +
         '<div class="hd"><span class="ph pre">Pre-construction</span><span class="loc">Photo ' + b.n + ', Job No: ' + esc(job.pre.job_number) + '</span></div>' +
         '<div class="cm">' + esc(b.comment || '—') + '</div>' + extra(b) +
-        '<div class="meta">' + U.fmtDate(b.taken_at) + '</div></div></div>';
+        '<div class="meta">' + U.fmtDateTime(b.taken_at) + '</div></div></div>';
     };
 
     const W = 626, H = 837; // the inside of a photo page (the tight body), in px
@@ -301,13 +301,13 @@
       const cont = (i) => '<div class="rp-ibar cont"><span class="no">Item ' + (i + 1) + '</span><span class="ct">continued</span></div>';
       const stamp = (bits) => (bits ? '<span class="st">' + bits + '</span>' : '');
       const cell = (p) => '<div class="rp-cell" style="height:' + ch + 'px"><img data-photo-src="' + p.id + '" data-variant="report" alt="">' +
-        stamp((RS.show_numbers ? '<b>' + numOf.get(p.id) + '</b>' : '') + (RS.show_stamp && p.taken_at ? '<span>' + esc(U.fmtDate(p.taken_at)) + '</span>' : '') +
+        stamp((RS.show_numbers ? '<b>' + numOf.get(p.id) + '</b>' : '') + (RS.show_stamp && p.taken_at ? '<span>' + esc(U.fmtDateTime(p.taken_at)) + '</span>' : '') +
           (linked && p.change ? '<i>' + esc(BF.changeLabel(p.change)) + '</i>' : '')) + '</div>';
       const beforeCell = (p) => {
         const b = BF.get(job, p.pre_id);
         if (!b) return '<div class="rp-cell none" style="height:' + ch + 'px"><span>No corresponding pre-construction photograph</span></div>';
         return '<div class="rp-cell" style="height:' + ch + 'px"><img data-before-src="' + esc(b.id) + '" data-job="' + job.id + '" alt="">' +
-          stamp('<b class="pre">Before</b><span>Photo ' + b.n + (RS.show_stamp && b.taken_at ? ' · ' + esc(U.fmtDate(b.taken_at)) : '') + '</span>') + '</div>';
+          stamp('<b class="pre">Before</b><span>Photo ' + b.n + (RS.show_stamp && b.taken_at ? ' · ' + esc(U.fmtDateTime(b.taken_at)) : '') + '</span>') + '</div>';
       };
       const rowHtml = (row) => (pairs ? beforeCell(row[0]) + cell(row[0]) : row.map(cell).join(''));
       const grid = (rows) => '<div class="rp-grid" style="grid-template-columns:repeat(' + cols + ',' + cellW + 'px);justify-content:center;gap:' + G + 'px;margin-top:' + HEAD_GAP + 'px">' + rows.map(rowHtml).join('') + '</div>';
